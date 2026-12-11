@@ -187,6 +187,15 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+ATUALIZADOR SEM .VBS (1.37.3)
+- Em alguns computadores o antivirus bloqueia o atualizar-oculto.vbs e aparece
+  a caixa "Windows Script Host ... Permissao negada (800A0046)" a cada 15 min,
+  sem atualizar. A tarefa agendada agora chama o PowerShell direto, escondido
+  (conhost --headless), sem passar pelo .vbs.
+- Quem ja estava com a caixa de erro: dar dois cliques em
+  atualizador\instalar-atualizacao.bat DUAS vezes (a 1a baixa os arquivos
+  novos; a 2a registra a tarefa nova). Depois disso a caixa nao aparece mais.
+
 AVISO DE VERSÃO ANTIGO NÃO FICA MAIS NA TELA (1.37.2)
 - A faixa azul "Versão nova da extensão baixada" podia continuar mostrando
   uma versão que já estava instalada (ex.: "1.35.0" com a 1.37.1 rodando).
