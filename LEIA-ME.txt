@@ -187,6 +187,10 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+VERSÃO NO TOPO (1.35.0)
+- O número da versão instalada aparece ao lado do título (ex.: v1.35.0),
+  para conferir se a atualização automática chegou.
+
 ATUALIZAÇÃO AUTOMÁTICA PELO GITHUB (1.34.0)
 - O código fica em github.com/matheuslucca831-a11y/conferencia-laudos
   (público: só código, nenhum dado de paciente).

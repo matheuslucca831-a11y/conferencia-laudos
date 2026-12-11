@@ -2340,4 +2340,5 @@ function avisoNovaVersao(versao) {
 }
 chrome.runtime.onMessage.addListener((m) => { if (m?.tipo === 'novaVersao') avisoNovaVersao(m.versao); });
 chrome.storage.local.get('novaVersao').then((r) => avisoNovaVersao(r.novaVersao)).catch(() => {});
-
+// número da versão no topo (para conferir se a atualização automática chegou)
+$('#versaoApp') && ($('#versaoApp').textContent = 'v' + chrome.runtime.getManifest().version);

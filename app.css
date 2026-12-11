@@ -411,3 +411,4 @@ body.com-modal { overflow: hidden; }
 .dlg-recorte .dlg-cab button { margin-left: auto; }
 .dlg-recorte img { display: block; width: 100%; height: auto; }
 .aviso-versao { position: sticky; top: 0; z-index: 90; background: #eef5fb; border-bottom: 2px solid #0072b2; color: #0b3d5c; padding: 8px 16px; font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.versao-app { font-size: 12px; font-weight: 600; opacity: .75; margin-left: 8px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; vertical-align: middle; }
