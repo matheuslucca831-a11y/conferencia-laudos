@@ -1,0 +1,571 @@
+CONFERÊNCIA DE LAUDOS × FECHAMENTO — extensão Chrome/Edge
+
+INSTALAR
+1. Extraia esta pasta em um lugar fixo (ex.: Documentos\conferencia-laudos).
+2. Abra chrome://extensions (ou edge://extensions) e ligue o "Modo do desenvolvedor".
+3. Clique em "Carregar sem compactação" e escolha a pasta.
+4. Fixe o ícone verde na barra. Clicar nele abre a tela de conferência.
+
+USAR
+1. Arraste o PDF do fechamento (faturamento analítico AFIP). Pode mandar mais de um.
+2. Arraste o protocolo "Laudos emitidos": PDF da AFIP, PDF escaneado ou as páginas
+   escaneadas em JPG/PNG (várias de uma vez). Tudo roda no computador, nada é enviado.
+3. O resultado aparece na aba Conferência. Se a aba "Revisão da leitura" tiver um
+   número vermelho, abra e confira as linhas em DÚVIDA (pedido, nome, código);
+   depois clique em "Conferir com o fechamento" para voltar ao resultado.
+
+COMO ELA CONFERE
+- Liga o laudo ao fechamento pelo número do pedido. Se o OCR errou um dígito,
+  usa o pedido parecido + nome; se não achar, procura só pelo nome.
+- Compara exame a exame SEMPRE pelo código SIGTAP:
+  laudo 02.02.03.153-5  =  fechamento 0202031535.
+- Os códigos lidos pelo OCR passam pelo dígito verificador do SIGTAP. Se um
+  dígito saiu errado ou ilegível, a extensão testa só os códigos que fecham o
+  dígito verificador E existem no fechamento/catálogo. Se sobrar um, corrige
+  (marca CORRIGIDO); se sobrar mais de um ou nenhum, marca DÚVIDA com botões
+  dos códigos possíveis, ou pede para você digitar.
+- O nome do exame nunca troca um código lido. Mas, na conferência, o exame
+  que NÃO for encontrado pelo código é procurado também PELO NOME entre os
+  itens faturados do paciente (ex.: "TGO - TRANSAMINASE..." no laudo =
+  "DOSAGEM DE TRANSAMINASE ... (TGO)" no fechamento). Achou pelo nome,
+  conta como faturado (sem aviso). No CSV a coluna "Achado por" mostra se
+  foi por código ou por nome.
+- A busca por nome funciona para QUALQUER exame, não só os conhecidos:
+  compara as palavras dando mais peso às que identificam o exame (HBS, TGO,
+  FERRITINA) e menos às genéricas (DOSAGEM, HEPATITE, SÉRICO). Não liga exames
+  quando muda um marcador (ANTI × antígeno, IgM × IgG, LIVRE) ou quando cada
+  nome tem uma palavra forte diferente (ÁCIDO FÓLICO × ÁCIDO ÚRICO).
+- Sinônimos que não têm palavras em comum (URINA I = "análise de caracteres
+  físicos...") já estão numa lista interna. Para um exame novo assim, a
+  conferência mostra FALTA; use "é o mesmo que…" uma vez e ela aprende.
+- Se um exame tem código diferente no fechamento (ex.: PSA × PSA LIVRE), use
+  "é o mesmo que…" no resultado. A equivalência fica salva para as próximas vezes.
+- Avisa quando a unidade do protocolo é diferente da unidade do fechamento.
+- Avisa quando o fechamento tem exame FATURADO que NÃO está no laudo do paciente
+  (roxo, "faturado sem laudo"), mesmo que o laudo esteja completo.
+- Avisa quando o mesmo laudo (pedido) aparece duas vezes no protocolo.
+
+PÁGINA "RESUMO LOTE"
+- A última página do protocolo ("Protocolo - Resumo Lote") lista o total de
+  cada exame do lote, sem pacientes. Ela NÃO é lida como laudo.
+- É reconhecida pelo título "Resumo Lote"; se o OCR não ler o título, pelas
+  colunas "Código do Exame / Quantidade"; e, se nem isso, pelo formato (linhas
+  que começam no código e terminam com a quantidade, sem nenhum paciente).
+- Ela serve para conferir a leitura: o quadro do protocolo mostra se a soma de
+  cada código nos laudos bate com o resumo (útil para ver página faltando ou
+  exame que o OCR perdeu).
+
+MELHORIA DE IMAGEM (ligada por padrão)
+- Antes do OCR cada página passa por: ampliação, fundo uniforme (tira sombra e
+  papel amarelado), redução de ruído, contraste e nitidez. Se ainda sobrar código
+  ilegível, a página é relida com preto e branco adaptativo e fica a leitura com
+  mais códigos válidos (essa página demora o dobro).
+- Em teste com páginas borradas: de 46 para 134 códigos lidos de 138 (borrão leve)
+  e de 19 para 125 (borrão forte). Pode desligar na caixa do protocolo.
+
+LEITURA EM SEGUNDO PLANO
+- Pode deixar lendo e usar o navegador: trocar de aba, minimizar, abrir outros
+  sites. O OCR e o tratamento de imagem rodam num processo separado (worker),
+  que o Chrome não pausa com a aba escondida.
+- O título da aba mostra o progresso ("45% · Conferência…") e, se a aba estiver
+  escondida, chega uma notificação quando terminar.
+- Enquanto lê, a aba fica protegida contra ser descartada/congelada pelo Chrome
+  (economia de memória/energia). Só NÃO feche a aba da extensão.
+- As folhas ficam guardadas comprimidas (≈ 300 KB cada, antes ≈ 20 MB), então
+  um lote grande não pesa mais no computador.
+
+REGRAS GERAIS DE LEITURA (valem para qualquer protocolo AFIP)
+- Folhas fora de ordem: cada folha traz "Lote: N" e "Página X de N"; a extensão
+  reagrupa por lote e página antes de montar os laudos. Exames no topo de uma
+  folha de continuação vão para o último paciente DO MESMO LOTE.
+- Folha que faltou no scan: avisada no resumo do protocolo ("lote X: pág. 3 de
+  4"). Os laudos das folhas vizinhas NÃO são marcados como "continua na folha
+  que faltou": a AFIP não divide um laudo entre duas folhas. Só se uma folha
+  começar com exames sem paciente e a anterior não tiver vindo é que avisa.
+- Carimbo ou rabisco antes do código ("CONFERIDO" por cima da linha) não
+  apaga mais o exame: o nome é procurado depois do código.
+- Cabeçalho = nº de ordem + pedido de 10 dígitos + nome. A data é opcional
+  (sai ilegível com frequência) e aceita "2/2600000001", "9-2500000002" etc.
+- Numeração dos laudos (1, 2, 3…): se o lote tiver menos laudos que o "Total
+  de laudos" impresso, mostra quais números não foram lidos.
+- Cabeçalho que sumiu do papel (marca-texto, carimbo): os exames dele grudam
+  no paciente de cima. A extensão separa quando há PROVA: os últimos exames não
+  estão no pedido de cima E formam o pedido de outro paciente livre, E a
+  numeração pula um número entre os dois. Depois relê a folha com imagem
+  reforçada procurando o cabeçalho; se não achar, mostra os candidatos
+  ("cabeçalho ilegível") para você escolher olhando o papel. Nunca chuta.
+- Achado só pelo nome em OUTRO pedido: os exames desse outro pedido não viram
+  "faturado sem laudo" (são de outra solicitação).
+- Papanicolau/biópsia (02.03) são faturados em fechamento separado: se nenhum
+  fechamento desse tipo estiver carregado, a extensão avisa para carregar.
+
+Medição nos scans reais (45 folhas, 16 lotes, fechamento de 927 páginas):
+lotes completos no scan → 100% dos laudos e 99,8% dos exames lidos; 100% dos
+exames lidos batem com o fechamento; os cabeçalhos que sumiram do papel ficam
+como "cabeçalho ilegível" com o candidato certo em 1º lugar.
+
+VÁRIAS UNIDADES E VÁRIOS LOTES
+- O fechamento pode ter várias unidades (o EXAMES GERAIS tem 33). Cada pedido
+  guarda a sua unidade; a extensão não acusa mais "unidades diferentes" quando
+  a unidade do protocolo está no fechamento.
+- O protocolo pode juntar vários lotes de unidades diferentes: lotes, unidades
+  e totais (laudos / procedimentos) são somados; páginas de continuação herdam
+  a unidade do lote. Na busca pelo nome, prefere pedidos da mesma unidade.
+- Pode carregar juntos EXAMES GERAIS + PAPA + BIÓPSIA: os pedidos são mesclados.
+- O NÚMERO DO LOTE de cada folha é decidido por votação entre os 3 lugares onde
+  ele vem impresso: "Lote:", o número embaixo do código de barras e (na 1ª
+  página) "Protocolo:". Se o OCR errar um deles (ex.: "87347A"), os outros
+  corrigem. Lotes de número vizinho (869863 × 869868) nunca são juntados quando
+  a numeração das páginas mostra que são lotes diferentes.
+- Folha em que o lote não foi lido: o lote é deduzido pela numeração ("Página 2
+  de 4" que falta num lote de 4 páginas) ou pela folha vizinha, e o laudo
+  aparece com a marca "lote ?" para você conferir.
+
+MARCA-TEXTO E CANETA
+- Antes do OCR, tinta colorida é "apagada" (marca-texto rosa/amarelo, tiques
+  de caneta azul/vermelha); a impressão preta continua. Assim o pedido marcado
+  com marca-texto é lido, e o tique ao lado do nome não vira letra.
+- Cabeçalho que mesmo assim fica ilegível (sobrou só data + nome) vira um laudo
+  próprio, procurado pelo nome no fechamento — os exames não grudam mais no
+  paciente de cima.
+- Sobras no fim do nome ("ns", "AA", "Ê", "cruaÁ") são removidas.
+
+CÓDIGOS
+- SIGTAP 02.02 (laboratório) e 02.03 (papanicolau / anatomopatológico), e
+  códigos de 8 dígitos de outras tabelas (ex.: 4.03.02.60-1 VITAMINA A).
+- Números que fazem parte do NOME do exame ("CA 15-3", "CA 125", "T3", "E2")
+  não são confundidos com o código: o nome começa na primeira palavra depois
+  do código, mesmo curta.
+- Código de 8 dígitos compartilhado por exames diferentes (40316378 = CA 15-3,
+  CA 19-9, CA 72-4): confere pelo código e mostra o nome impresso no papel.
+
+PEDIDO LIDO ERRADO / PESSOA ERRADA
+- Se o OCR ler o número do pedido errado e ele cair em OUTRO paciente do
+  fechamento, a extensão percebe: nome não bate, ou 80% ou mais dos exames não
+  batem. Se o NOME bate, é a pessoa certa: os exames que não estão no
+  fechamento aparecem como faltando (não como "pessoa errada").
+- Primeiro procura o pedido certo pelo nome e pelos exames (ex.: lido 703, mas
+  o 701 é da mesma paciente e tem os mesmos exames) e liga ao certo.
+- Depois RELÊ a página com imagem reforçada e resolução maior para confirmar o
+  número. Se a releitura achar o pedido certo, ele é corrigido na revisão.
+- Se não der para confirmar, o laudo aparece como "PESSOA ERRADA?" (filtro
+  próprio) e NÃO atribui faltas/sobras à outra pessoa. Confira no papel.
+
+CABEÇALHO NÃO LIDO NO TOPO DA FOLHA
+- A AFIP não divide laudo entre folhas. Exames no topo de uma folha, antes do
+  primeiro cabeçalho, são de um paciente cujo cabeçalho o OCR não leu: viram
+  um laudo próprio DAQUELA folha (antes eram grudados no último paciente da
+  folha anterior e o "Ver no papel" abria a folha errada).
+- Ele é achado pelo conjunto de exames só se bater nos dois sentidos (os
+  exames do papel estão no pedido e o pedido não tem muito mais coisa) e com
+  um único pedido livre. No cartão aparece "cabeçalho não lido" e o pedido
+  como "não lido"; o nome mostrado vem do fechamento.
+- Se esses exames forem exatamente o que falta do paciente anterior, voltam
+  para ele.
+- Exames "grudados" no fim de um laudo só são separados com prova no papel:
+  número de ordem pulado (nº 8 e depois nº 10) ou o total de laudos impresso
+  maior que o último número lido.
+- "Ver no papel": se o laudo não está na folha anotada, procura nas outras
+  folhas do lote.
+
+IA LOCAL — só nos laudos com problema, tudo dentro do computador
+- Opção "🤖 usar IA local" no card do protocolo (ligada por padrão). Ao abrir,
+  a extensão confere se o modelo de IA (PP-OCRv5, 16 MB, licença Apache-2.0)
+  já está guardado neste navegador; se não estiver, baixa sozinho (jsDelivr,
+  ou unpkg). Só o MODELO vem da internet; nenhuma folha, nome ou exame sai
+  do computador. Sem internet: segue só com o OCR.
+- Como funciona: primeiro a conferência normal (rápida). Depois, SÓ os laudos
+  que deram problema (incompleto, suspeito, exame a mais/faltando) são
+  relidos pela IA, linha por linha, em recortes estreitos na coluna do código.
+  Linha que o OCR juntou com outra (marca-texto, rabisco) é varrida inteira.
+- A IA só troca uma leitura quando traz um código com dígito verificador certo
+  que NÃO é o da linha vizinha — de preferência um que o fechamento faturou
+  para aquele paciente. Em buraco entre linhas só entra exame faturado que
+  ainda não estava no laudo. Ela nunca inventa paciente nem pedido.
+- Custo: só nos laudos com problema (no lote de teste de 45 folhas, +~40 s).
+- "Testar este computador": mede o tempo por linha (até ~0,4 s rápido; até
+  ~1,5 s ok; acima disso, melhor desligar).
+- O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
+
+ATUALIZAÇÃO AUTOMÁTICA PELO GITHUB (1.34.0)
+- O código fica em github.com/matheuslucca831-a11y/conferencia-laudos
+  (público: só código, nenhum dado de paciente).
+- Em cada computador: extrair numa pasta fixa, carregar sem compactação e
+  rodar UMA vez atualizador\instalar-atualizacao.bat. A cada 15 min o
+  Windows baixa a versão nova (se houver) por cima da pasta; a extensão
+  percebe em até 5 min e se recarrega sozinha (ou, com a conferência
+  aberta, mostra "Versão nova… Atualizar agora").
+- Histórico e conferidos não se perdem (mesma pasta = mesma extensão).
+- Instruções completas no README.md.
+
+HISTÓRICO COM OS EXAMES E A IMAGEM DO LAUDO (1.33.0)
+- Histórico > Pacientes: cada laudo tem "▸ Exames do laudo (N)": a lista na
+  ordem do papel, com a quantidade e se cada um está no fechamento.
+- Nas PENDÊNCIAS (exame faltando, fora do fechamento, conferir paciente,
+  faturado sem laudo) a extensão guarda a imagem do laudo recortada da
+  folha: "🔍 papel" no Histórico mostra como estava no scan, dias depois,
+  sem precisar carregar o protocolo de novo. Mostra também o nome como está
+  no fechamento quando é diferente.
+- A imagem fica neste computador (cinza, ~40 KB por laudo; laudo completo
+  não guarda imagem). Excluir a conferência no Histórico apaga as imagens
+  dela. O botão Backup não leva as imagens, só os dados.
+
+SUGESTÃO DE PEDIDO E QUANTIDADE EDITÁVEL (1.32.0)
+- Sem o fechamento não dá para CONFIRMAR o nº do pedido, mas dá para
+  desconfiar: os pedidos de um lote vêm em famílias com o começo igual
+  (803…, 2603158…). Na Revisão da leitura, pedido que difere do começo de
+  uma família em só 1 dígito, ou pedido ilegível cujo pedaço lido encaixa
+  numa família, ganha o botão "💡 será 8030000001?" (clique para usar) e o
+  laudo entra em "Com dúvida". É só sugestão: confira no papel.
+- QUANTIDADE editável: cada exame tem a caixinha da Qtde ao lado do número
+  (Revisão da leitura e ✏️ Corrigir). Quantidade diferente de 1 fica azul;
+  no ✏️ Corrigir o título mostra a quantidade faturada. A quantidade que
+  você corrigir à mão não é mais trocada pela regra automática.
+
+FAIXA BRANCA DO SCANNER E PEDIDO COM 1 DÍGITO ERRADO (1.31.0)
+(aprendido com o lote 891311)
+- Faixa branca vertical (sujeira/defeito no vidro do alimentador do scanner)
+  apaga a mesma coluna em todas as linhas: some o último dígito do código
+  ("02.02.12.008-"), letras do nome ("FIGUEJ EDO"), dígitos do pedido.
+- CÓDIGO SEM O DÍGITO VERIFICADOR: os 9 primeiros dígitos bastam — o
+  verificador é calculado (soma ponderada mod 11). Antes a linha era perdida
+  ou virava dúvida; agora entra como "corrigido". Quando a conta dá duas
+  opções (0 ou 1), vale a que o catálogo conhece; senão fica dúvida com as
+  duas.
+- PEDIDO COM 1 DÍGITO MAL LIDO (8↔6, 3↔I, B no lugar de 8) ou com um pedaço
+  apagado: se o nome bateu com o fechamento e o nº lido difere do pedido
+  dela em só 1 dígito, vale o do fechamento ("🔢 pedido com 1 dígito mal
+  lido"). Proteção para pedidos seguidos da mesma pessoa (…316 e …317): não
+  vale se o nº lido existe no fechamento nem se o dígito diferente é vizinho
+  (±1).
+- Dica: faixa branca vertical em todas as folhas = limpar o vidro/sensor do
+  alimentador automático do scanner. Isso resolve na origem.
+
+CONFERÊNCIA FOLHA A FOLHA + IA COMPLETA (1.30.0)
+Regras:
+ 1. O FECHAMENTO PRECISA ESTAR CARREGADO ANTES DO PROTOCOLO. Sem ele não dá
+    para saber o que está errado: se o protocolo vier antes, a extensão só
+    lê, e confere tudo quando o fechamento chegar (como antes).
+ 2. O RESULTADO DE CADA FOLHA É PROVISÓRIO ATÉ O FIM. Cada folha é conferida
+    assim que sai do OCR e o resultado vai aparecendo (aviso azul
+    "Conferência provisória: X de Y folhas"). Quando a última folha termina,
+    a extensão faz a CONFERÊNCIA FINAL do lote inteiro (alguns segundos, sem
+    reler imagem), porque algumas regras dependem do lote todo: laudo que
+    começa no topo da folha e continua o da anterior, a numeração 1, 2, 3
+    dos laudos, o mesmo pedido em dois laudos. Laudo que mudar de situação
+    nessa hora fica marcado com "↻ mudou na conferência final".
+ 3. A IA TEM UM PROCESSO (NÚCLEO) SÓ DELA e roda ao mesmo tempo que o OCR:
+    enquanto as próximas folhas são lidas, ela já relê os laudos com
+    problema das folhas prontas (linha azul no aviso do canto da tela).
+ 4. MANTÉM O QUE JÁ EXISTE: a IA passa UMA vez só por laudo, e nada que você
+    corrigiu à mão é desfeito.
+O que a IA confere nos laudos com problema:
+ - EXAMES: código mal lido, exame pulado (ex.: embaixo da régua).
+ - QUANTIDADE: quando a Qtde do papel não bate com a faturada, relê o número
+   da coluna Qtde ("1" lido como "2"/"11"/"21").
+ - Nº DO PEDIDO: não lido ou que não existe no fechamento.
+ - NOME: diferente do fechamento ou não lido. Se a IA lê no papel as mesmas
+   letras do nome do fechamento (o OCR tinha cortado/errado), o nome é
+   acertado ("🤖 nome relido pela IA"). Se o papel tem mesmo outro nome
+   (OCR e IA leem a mesma palavra diferente), NÃO troca: a pendência fica.
+
+IA RELÊ O Nº DO PEDIDO (1.29.0)
+- Depois da conferência, SÓ nos laudos com dúvida no pedido (não lido, ou
+  lido mas não existe no fechamento) e com o nome lido, a IA local relê o
+  começo da linha do cabeçalho (3 recortes pequenos por laudo — rápido).
+- Só aceita um nº de 10 dígitos que existe no fechamento, que não é de outro
+  laudo e cujo nome bate com o do papel. Etiqueta "🤖 pedido lido pela IA".
+- O que ela leu fica guardado: se carregar outro fechamento depois, decide
+  de novo sem reler a imagem.
+
+PEDIDO ACHADO NA FOLHA (1.28.3)
+- Folha torta: o nº do pedido sai numa linha e o nome em outra, e o laudo
+  ficava "pedido ?" (achado só pelo nome). Agora,
+  se o laudo foi achado pelo nome e o nº do pedido desse paciente no
+  fechamento está escrito no texto lido daquela folha, a extensão usa ele
+  sozinha (etiqueta "🔢 pedido achado na folha").
+- "🤖 Verificar dúvidas com IA" (Revisão) relê SÓ os laudos com exame em
+  dúvida ou sem pedido lido — não os "corrigidos" (esses o dígito
+  verificador já acertou, e a IA relê sozinha depois da conferência).
+
+AVISO FIXO DE ANDAMENTO (1.28.2)
+- Enquanto lê o fechamento, faz o OCR, confere ou a IA relê, aparece um
+  aviso fixo no canto de baixo à direita (não some ao rolar a página nem com
+  o "Ver no papel" aberto): "⏳ Carregando / conferindo" ou "🤖 IA em
+  andamento", com a porcentagem e quem está sendo conferido. Some sozinho
+  quando termina.
+
+SETAS NO "VER NO PAPEL" (1.28.1)
+- ◀ ▶ no topo do "Ver no papel" (ou as setas ← → do teclado) passam para o
+  laudo anterior/próximo SEM fechar a janela, na mesma ordem e no mesmo
+  filtro da lista de onde você abriu (ex.: só as pendências). Mostra
+  "3 de 40". Funciona também a partir da Revisão da leitura.
+
+NOME/PEDIDO/DATA PENDENTE E CORRIGIDOS POR VOCÊ (1.28.0)
+- Filtro novo "🪪 Nome/pedido/data": laudos cujo cabeçalho no papel não
+  bate com o fechamento ou não foi lido (nome diferente, pedido não lido ou
+  diferente, data não lida ou diferente). Continua aparecendo mesmo depois
+  de corrigir os exames e "Salvar e conferir" — só sai quando o cabeçalho
+  for arrumado. O card mostra a etiqueta com o que falta.
+- Filtro novo "✏️ Corrigidos por você": todos os laudos que você corrigiu.
+- CORREÇÃO: quando a IA terminava de reler o protocolo (ela relê sozinha
+  depois da conferência, ou pelo botão "Verificar com IA"), as correções
+  feitas à mão podiam ser desfeitas e o laudo "sumia". Agora o que você
+  corrigiu, ignorou ou o pedido achado na releitura é mantido.
+
+FECHAMENTO PINTADO (1.27.0)
+- Botão "🖍️ Fechamento pintado" (ao lado de Salvar PDF): baixa uma cópia
+  do PDF do FECHAMENTO (o faturamento, não o scan) com o que já foi
+  conferido pintado:
+    · exame com laudo = fundo azul-claro;
+    · barra na margem do pedido: AZUL contínua = todos os exames têm laudo,
+      AMARELA tracejada = só parte (falta laudo de algum);
+    · contorno vermelhão tracejado = faturado sem laudo;
+  Cores seguras para daltonismo (paleta Okabe-Ito) e cada marca tem forma
+  diferente (fundo, barra cheia, barra tracejada, contorno), então dá para
+  distinguir mesmo sem ver a cor. A legenda no topo mostra as marcas.
+    · em branco = nenhum laudo visto ainda.
+- Vai acumulando: entra o que foi conferido agora E em todas as conferências
+  anteriores guardadas no histórico (outros protocolos do mesmo mês). Dá
+  para baixar de novo a cada protocolo conferido.
+- O arquivo sai com o mesmo nome + " - CONFERIDO.pdf". Fechamento em que
+  nada foi conferido ainda não é baixado.
+
+VERIFICAR COM IA (1.26.0)
+- No "Ver no papel" tem o botão "🤖 Verificar com IA": a IA local relê as
+  linhas daquele laudo (e a faixa logo abaixo dele) na hora, mesmo que a
+  conferência não tenha marcado problema. Se consertar algo, o laudo é
+  reaberto já corrigido ("IA consertou 1 linha: 29 → 30 exames").
+- Na Revisão da leitura, "🤖 Verificar dúvidas com IA" relê de uma vez só os
+  laudos com dúvida/corrigidos/sem pedido (não os 127 — só os que precisam).
+- Cada laudo é relido pela IA UMA vez só (no automático ou no botão): depois
+  o botão fica "✓ Verificado com IA" e a verificação em lote pula ele.
+  Exceção: relido sem o fechamento pode ser relido de novo uma vez depois
+  de carregar o fechamento (aí a IA tem o que foi faturado para comparar).
+- Sem fechamento a IA só preenche linha sem código; com fechamento ela
+  também troca código mal lido pelo que foi faturado e acha o exame pulado.
+
+REVISÃO DA LEITURA NA ORDEM DO PAPEL (1.25.1)
+- Os exames de cada laudo descem a 1ª coluna (1, 2, 3…) e depois a 2ª,
+  como se lê a folha, com o número ao lado de cada um (também no ✏️
+  Corrigir da conferência).
+- Código com um dígito a mais ("021.02.03.078-4", "02.02.01.0368-4") não
+  vira mais um código errado que por acaso tem dígito verificador certo:
+  tira o dígito sobrando e marca "corrigido".
+
+CONTAGEM DOS EXAMES NO "VER NO PAPEL" (1.25.0)
+- Na folha do laudo cada exame lido ganha um número (1, 2, 3…) à esquerda,
+  todos numa coluna; na folha do faturamento também (cada coluna no seu
+  lugar); e a lista "Exames no fechamento" fica numerada.
+- No topo do painel: "N exame(s) no papel × M no fechamento".
+- Linha do papel SEM número = o OCR não leu aquele exame (confira ela).
+
+ÚLTIMO EXAME EM CIMA DA RÉGUA (1.24.4)
+- Folha curvada/torta: a régua do fim do laudo passa por cima do último
+  exame (ex.: URINA I) e o OCR não lê a linha. Quando esse laudo
+  fica com "faturado sem laudo", a IA local relê a faixa logo abaixo da
+  última linha do laudo e, se achar ali o código que foi faturado, põe o
+  exame de volta (e o "Ver no papel" marca a linha).
+
+CÓDIGO LIDO COMO DATA (1.24.3)
+- Quando o OCR perde um ponto do código ("02.02.01046-5"), o começo parece
+  uma data (02/02/0104) e a linha virava um "paciente" chamado GGT GAMA
+  GLUTAMIL TRANSFERASE, cortando o laudo. Agora data de cabeçalho precisa
+  ter ano 19xx/20xx, linha que começa como código 02.02.xx nunca é
+  cabeçalho, e "nome" que é nome de exame não vira paciente.
+- Folhas com "Página X de N" apagado: se o lote tem 2 (ou mais) buracos na
+  numeração e o mesmo número de folhas sem número, elas preenchem os
+  buracos na ordem do scan (antes só funcionava com 1).
+- Quantidade de 2 dígitos ("21", "11") é o "1" com sujeira: conta como 1.
+
+VELOCIDADE (1.24.2)
+- O OCR lê várias folhas ao mesmo tempo conforme o computador: 8 núcleos e
+  8 GB+ (o comum nas unidades) → 4 folhas; 6 núcleos → 3; 4 núcleos → 2.
+  "Testar este computador" mostra quantas.
+
+LAUDO GRANDE NÃO É MAIS CORTADO (1.24.1)
+- Antes: se o pedido no fechamento não tinha os últimos exames do laudo e
+  eles batiam com outro paciente, a extensão cortava o laudo em dois (ex.:
+  laudo de folha inteira cortado no meio).
+- Agora só corta com prova no papel: número de ordem pulado E uma linha com
+  cara de cabeçalho (data, nº de pedido ou nome) entre os exames. Exames em
+  linhas seguidas são do mesmo paciente. Se os que faltam estiverem em outro
+  pedido, aparece só um aviso dizendo qual — sem mexer no laudo.
+- A IA local nunca cria exame repetido dentro do mesmo laudo.
+
+FECHAMENTO DO MÊS ANTERIOR (começo do mês)
+- No começo do mês o protocolo ainda traz laudos dos últimos dias do mês
+  passado, que foram faturados no fechamento passado. Carregue os DOIS
+  fechamentos juntos (ex.: EXAMES GERAIS de outubro + de novembro).
+- A extensão lê a "Competência" de cada PDF: o mais recente é o mês atual; o
+  outro fica marcado "mês anterior" no resumo do fechamento.
+- Laudo achado no fechamento anterior fica verde (completo) com a etiqueta
+  "📅 faturado em Outubro/2026", aparece no placar e no filtro "📅 Mês
+  anterior", e fica fora das pendências.
+- O que sobra do fechamento anterior NÃO vira "faturado sem laudo" (os laudos
+  dele vieram no protocolo do mês passado).
+
+FOLHA TORTA
+- Folha escaneada/fotografada torta (até 4°) é endireitada antes do OCR, que
+  assim não pula nem junta linhas. O resumo mostra "N folha(s) torta(s)
+  endireitada(s)".
+
+PINTADO DE VERDE
+- Laudo completo fica com fundo verde claro; marcado "Conferido", verde mais
+  forte com ✔. Os conferidos continuam aparecendo em "Todos" e "Completos"
+  (pintados), mas saem das pendências e dos avisos. O que fica em branco/
+  vermelho é o que não bateu neste faturamento.
+
+MESMO PEDIDO EM LAUDOS SEPARADOS (urina recoletada, HIV/sorologia que sai depois)
+- O fechamento traz o pedido inteiro, mas o resultado vem em papéis
+  separados, às vezes em outro lote/data. A extensão guarda, por pedido, os
+  exames que já vieram em algum laudo (fica no histórico deste computador).
+- Laudo PARCIAL (só uma parte do pedido, ex.: 1 urina de 20 exames): marca só
+  os exames dele; o resto aparece como "aguardando outro laudo", sem virar
+  pendência nem "faturado sem laudo".
+- Quando o outro laudo do mesmo pedido chegar (no mesmo protocolo ou em outro
+  dia), o que o primeiro já trouxe aparece como "já vieram em outro laudo".
+- Dois laudos do mesmo pedido com exames diferentes não são mais "laudo
+  repetido / confira os dois".
+
+SALVAR PDF
+- Botão "📄 Salvar PDF" no Resultado: salva só o resultado (cabeçalho com
+  lotes/data, placar e os laudos do filtro escolhido), com as cores. Na
+  janela que abrir, escolha "Salvar como PDF". Para salvar tudo, deixe o
+  filtro em "Todos" antes.
+
+CONFERIDO (para scans com laudos de mais de um mês)
+- Cada laudo do Resultado tem a caixinha "Conferido". Marcou: ele some da
+  lista, do placar, dos avisos e da Validação de nomes, e fica guardado neste
+  computador com a data ("Conferido em 05/11/2026").
+- Ao carregar o mesmo scan de novo outro dia, quem já foi marcado continua
+  escondido — só aparece o que falta conferir (ex.: os de outubro quando o
+  fechamento de outubro chegar).
+- Para ver ou desmarcar: filtro "✔ Já conferidos" (ou o quadro "já
+  conferidos" no placar). Vale pelo pedido + data do laudo.
+- Histórico > "✔ Conferidos": lista de tudo que foi marcado, por dia, com
+  busca, filtro de data/lote e "desmarcar". Entra no Backup/Restaurar.
+- No "Ver no papel", o botão "👁 Marcas" (ou a tecla M) esconde/mostra as
+  marcas coloridas para enxergar a folha limpa.
+
+ACHADO PELO NOME, MAS É OUTRO PEDIDO
+- Se o pedido do laudo foi lido inteiro, não está no fechamento e o mesmo
+  paciente tem OUTRO pedido de OUTRA DATA, o laudo fica "fora do fechamento"
+  (provavelmente vai sair em outro faturamento) — não é mais dado como
+  completo. Entre vários pedidos do mesmo nome, prefere o da mesma data.
+
+CORRIGIR UM LAUDO (qualquer um, inclusive os completos)
+- Botão "✏️ Corrigir" em cada laudo do Resultado: muda nome, pedido, data, lote
+  e os exames do laudo (corrigir código, tirar, "+ exame", ou clicar num exame
+  faturado que o OCR não leu), e tem um campo de OBSERVAÇÃO.
+- Lote: escolha se a troca vale só para o laudo, para todos da mesma folha ou
+  para o lote inteiro. Lote lido errado que fica sem nenhum laudo some da lista.
+- "Salvar e conferir de novo" refaz a conferência na hora (Enter também salva,
+  Esc cancela). O laudo ganha a marca "✏️ corrigido por você" e a extensão não
+  muda mais sozinha o pedido nem separa exames dele.
+- Só escrever uma observação não marca o laudo como corrigido.
+- A observação aparece no cartão, entra na busca, no CSV e no Histórico (o
+  campo de observação do Histórico é o mesmo e vale para todos os laudos).
+
+FOLHA ESCANEADA MAIS DE UMA VEZ (scanner travando, PDFs juntados)
+- Mesma folha = mesmo lote e página com os mesmos pedidos e exames (ou, sem
+  número legível, os mesmos pedidos e exames). Ela é lida uma vez só; o resumo
+  do protocolo mostra "Folhas repetidas: pág. 34 = pág. 6".
+- Segurança extra: laudo com o mesmo pedido, nome e exames que outro é
+  contado uma vez só ("Laudos repetidos").
+- Dois laudos diferentes ligados ao mesmo pedido: botão "🔍 Comparar os dois"
+  abre os dois recortes do papel lado a lado, diz se é a mesma folha (mesmo
+  nome e exames) ou o que difere, e tem "Ignorar este (repetido)" — com
+  "desfazer" no resumo do protocolo.
+
+QUANTIDADE (coluna antes do código: "2  02.02.01.038-4 FERRITINA")
+- A quantidade do laudo é comparada com a faturada. O "Total de procedimentos"
+  impresso no lote soma as quantidades e serve de prova: se a soma lida passa
+  do impresso exatamente pela diferença, foi o OCR que leu "1" como "2"/"7" e
+  vale o fechamento (sem alarme). Se o lote bate com o impresso, a diferença é
+  real e aparece como "quantidade faturada a menos/a mais". Lote incompleto:
+  aparece como "confira no papel".
+- "Exames lidos" no resumo agora soma as quantidades, como o impresso.
+- Lote em que só falta a ÚLTIMA folha e todos os laudos foram lidos: aparece
+  como "Última folha" (é o resumo/assinaturas), não como folha faltando.
+- Folha com lote mas sem "Página X de N" legível: se o lote só tem um buraco,
+  a folha é encaixada nele.
+- Cabeçalho que o OCR pulou (colado na linha separadora): a releitura lê só
+  os "buracos" entre as linhas lidas, uma linha por vez, antes de reler a
+  folha inteira.
+
+VER NO PAPEL
+- Botão "🔍 Ver no papel" em cada laudo do Resultado (e "🔍 papel" na Revisão).
+  Abre a folha original ampliada, já posicionada no laudo:
+  vermelho = exame que falta no fechamento, verde = faturado, azul = pedido.
+- Zoom: botões, teclas + / − / 0, ou Ctrl + roda do mouse. "Ir ao laudo" volta
+  ao paciente. Esc fecha.
+- Ao lado da folha, o painel "🧾 Faturamento" mostra o paciente como está no
+  FECHAMENTO (nome, pedido, data, D/N, unidade, se o nome é igual ao do laudo)
+  e cada exame faturado: ✓ está no laudo, + faturado sem laudo, ✗ do laudo e
+  sem faturamento. O botão "🧾 Ver faturamento" (no topo) troca para a folha do fechamento.
+- "📄 Laudo | 🧾 Folha do faturamento" (no topo) troca para a FOLHA DO PDF DO
+  FECHAMENTO onde está o pedido, com o pedido destacado e cada exame pintado:
+  verde = está no laudo, roxo = faturado sem laudo, cinza = não comparado.
+  Serve para tirar a prova se o fechamento foi lido certo. A folha só é
+  desenhada quando você clica (a leitura não fica mais lenta).
+- Não deixa a leitura mais lenta: usa a posição das linhas que o OCR já calcula.
+
+HISTÓRICO (aba própria)
+- Toda conferência é salva sozinha neste computador (IndexedDB/Dexie), com
+  lote, unidade, competência, arquivos usados e o resultado de cada paciente.
+  Se você corrigir algo e conferir de novo, a mesma conferência é atualizada;
+  "Nova conferência" cria outra.
+- Visão "Pacientes": todos os laudos de todas as conferências, com filtros de
+  busca (paciente, pedido, exame, lote), período, lote, unidade e situação
+  (pendências em aberto, exame faltando, fora do fechamento, pessoa errada,
+  faturado sem laudo, resolvidos, completos). Mostra quando o mesmo pedido
+  aparece em mais de uma conferência.
+- Marque "resolvido" quando a pendência for acertada; escreva uma observação
+  em qualquer laudo (a mesma do botão "Corrigir");
+  o número na aba mostra as pendências ainda em aberto.
+- Visão "Conferências": uma linha por conferência com os totais, anotação,
+  CSV e excluir.
+- Backup / Restaurar: salva todo o histórico num arquivo .json (faça de vez em
+  quando — se a extensão for removida, o histórico vai junto).
+
+BUSCA E FILTROS (Resultado, Revisão da leitura e Validação de nomes)
+- Caixa de busca: nome do paciente, pedido, nome ou código do exame. O código
+  funciona com ou sem pontos (02.02.03.153-5 = 0202031535). Esc limpa.
+- Filtros com contagem:
+  Resultado: Todos, Pendências, Exame faltando, Fora do fechamento, Faturado sem
+  laudo, Completos + lista "Qualquer exame" (ex.: Exame faltando + Urocultura =
+  quem está sem urocultura faturada).
+  Revisão: Com dúvida, Corrigidos, Dúvida ou corrigido, Todos (o exame buscado
+  fica destacado em amarelo).
+  Nomes: Com diferença, Nome diferente, Diferença, Diferença pequena, Pedido
+  diferente, Iguais, Todos.
+- Clicar num quadro do placar aplica o filtro correspondente.
+- Com mais de um lote, aparece também o filtro de lote; o lote aparece em
+  cada laudo (Resultado, Revisão, Nomes) e no CSV.
+
+FOLHAS EM BRANCO
+- Antes do OCR, cada página é verificada (≈ 15 ms). Folha sem conteúdo é pulada
+  — nem passa no OCR nem na verificação de rotação — e aparece na lista de
+  arquivos como "folha em branco pulada".
+- Sombra, papel amarelado, sujeira, borda escura do scanner e texto do verso
+  vazando NÃO contam como conteúdo. Página com qualquer linha impressa (até uma
+  só) é lida normalmente.
+
+PÁGINA ESCANEADA AO CONTRÁRIO
+- Se quase nada for reconhecido numa página, a extensão testa a folha girada
+  (180°, 90° e 270°), fica com a posição em que reconhece códigos e palavras do
+  protocolo e lê de novo. O arquivo aparece com "girada automaticamente".
+- Essa verificação só roda quando a leitura normal falha (página em pé não
+  fica mais lenta).
+
+VALIDAÇÃO DE NOMES (aba própria)
+- Compara o nome do paciente no laudo com o nome no fechamento do mesmo pedido:
+  nome igual / diferença pequena (letra, acento, "da") / diferença (sobrenome a
+  mais ou a menos) / nome diferente no mesmo pedido.
+- Palavras com letra diferente ficam em amarelo; palavras que só existem de um
+  lado ficam em vermelho. Exporta CSV.
+- Com protocolo lido por OCR, diferença de uma letra pode ser erro de leitura.
+
+DICAS DE DIGITALIZAÇÃO
+- 200 a 300 dpi, tons de cinza, folha reta. Foto de celular funciona pior.

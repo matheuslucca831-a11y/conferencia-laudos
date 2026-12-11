@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conferência de Laudos × Fechamento</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="topo">
+  <div>
+    <h1>Conferência de Laudos <span>×</span> Fechamento</h1>
+    <p>Confere se cada laudo do protocolo AFIP está no fechamento e se todos os exames do laudo foram faturados.</p>
+  </div>
+  <button id="btnLimpar" class="btn fantasma" title="Começar uma nova conferência">Nova conferência</button>
+</header>
+<nav class="abas" role="tablist">
+  <div class="abas-in">
+    <button class="aba ativa" role="tab" data-aba="conferencia" aria-selected="true">Conferência</button>
+    <button class="aba" role="tab" data-aba="revisao" aria-selected="false">Revisão da leitura <span class="contador" id="contRevisao" hidden></span></button>
+    <button class="aba" role="tab" data-aba="nomes" aria-selected="false">Validação de nomes <span class="contador" id="contNomes" hidden></span></button>
+    <button class="aba" role="tab" data-aba="historico" aria-selected="false">Histórico <span class="contador so-corrigido" id="contHist" hidden title="pendências não resolvidas"></span></button>
+  </div>
+</nav>
+
+<!-- aviso fixo no canto da tela (não some ao rolar nem com o "Ver no papel" aberto) -->
+<div id="progresso" class="progresso" hidden role="status" aria-live="polite">
+  <div class="prog-tit"><b class="giro" aria-hidden="true"></b><strong></strong><em></em></div>
+  <div class="barra"><i></i></div><span></span>
+  <small class="prog-ia" hidden></small>
+</div>
+
+<main>
+ <div class="painel" id="abaConferencia">
+  <section class="entradas">
+    <div class="caixa" id="caixaFechamento">
+      <div class="caixa-cab"><span class="num">1</span><h2>Fechamento</h2><small>PDF do faturamento analítico</small></div>
+      <label class="soltar" data-alvo="fechamento">
+        <input type="file" id="inFechamento" accept="application/pdf" multiple hidden>
+        <strong>Arraste o PDF aqui</strong><span>ou clique para escolher</span>
+      </label>
+      <div class="resumo" id="resFechamento"></div>
+    </div>
+
+    <div class="caixa" id="caixaProtocolo">
+      <div class="caixa-cab"><span class="num">2</span><h2>Protocolo de laudos</h2><small>PDF ou páginas escaneadas (JPG/PNG)</small></div>
+      <label class="soltar" data-alvo="protocolo">
+        <input type="file" id="inProtocolo" accept="application/pdf,image/*" multiple hidden>
+        <strong>Arraste o protocolo aqui</strong><span>pode mandar várias páginas de uma vez</span>
+      </label>
+      <label class="chk opcao"><input type="checkbox" id="chkMelhorar" checked> melhorar imagem antes do OCR (nitidez, contraste e fundo) — recomendado</label>
+      <div class="ia-box" id="iaBox">
+        <label class="chk opcao"><input type="checkbox" id="chkIA" checked> 🤖 usar IA local para reler as linhas difíceis</label>
+        <span class="ia-status" id="iaStatus">verificando a IA…</span>
+        <button class="btn mini fantasma" id="btnTestarIA" type="button" title="Mede quanto tempo este computador leva para a IA ler uma linha">Testar este computador</button>
+      </div>
+      <div class="resumo" id="resProtocolo"></div>
+    </div>
+  </section>
+
+  <section id="secResultado" class="bloco" hidden>
+    <div class="bloco-cab">
+      <div><span class="num">3</span><h2>Resultado</h2></div>
+      <div class="acoes">
+        <small class="salvo" id="histSalvo"></small>
+        <button class="btn fantasma" id="btnCsv">Exportar CSV</button>
+        <button class="btn" id="btnPdf" title="Salva em PDF só o resultado (placar e laudos do filtro atual), com as cores — na janela que abrir, escolha &quot;Salvar como PDF&quot;">📄 Salvar PDF</button>
+        <button class="btn" id="btnFatPintado" title="Baixa o PDF do FECHAMENTO com os exames que têm laudo pintados de verde (os desta conferência e os de conferências anteriores guardados no histórico). Em branco = sem laudo ainda.">🖍️ Fechamento pintado</button>
+        <button class="btn fantasma" id="btnImprimir">Imprimir</button>
+      </div>
+    </div>
+    <div id="bannerUnidade"></div>
+    <div id="cabPdf" class="so-pdf"></div>
+    <div class="placar" id="placar"></div>
+    <div class="filtros" id="filtroRes">
+      <div class="busca"><input type="search" placeholder="Buscar paciente, pedido ou exame (nome ou código)…" autocomplete="off"><button class="limpar" title="Limpar busca" hidden>×</button></div>
+      <div class="chips"><button class="chip ativo" data-v="todos">Todos<span class="n" data-n="todos"></span></button><button class="chip" data-v="pendencias">Pendências<span class="n" data-n="pendencias"></span></button><button class="chip" data-v="incompleto">Exame faltando<span class="n" data-n="incompleto"></span></button><button class="chip" data-v="suspeito">Conferir paciente<span class="n" data-n="suspeito"></span></button><button class="chip" data-v="ausente">Fora do fechamento<span class="n" data-n="ausente"></span></button><button class="chip" data-v="amais">Faturado sem laudo<span class="n" data-n="amais"></span></button><button class="chip" data-v="cabecalho" title="Nome, pedido ou data do papel que não batem com o fechamento (ou não foram lidos). Continua aqui mesmo depois de corrigir os exames, até arrumar o cabeçalho.">🪪 Nome/pedido/data<span class="n" data-n="cabecalho"></span></button><button class="chip" data-v="completo">Completos<span class="n" data-n="completo"></span></button><button class="chip" data-v="manual" title="Laudos que você corrigiu à mão (✏️ Corrigir)">✏️ Corrigidos por você<span class="n" data-n="manual"></span></button><button class="chip" data-v="conferidos" title="Laudos que você marcou como conferidos (escondidos dos outros filtros)">✔ Já conferidos<span class="n" data-n="conferidos"></span></button><button class="chip" data-v="mesant" hidden title="Laudos achados no fechamento do mês anterior (carregue os dois fechamentos no começo do mês)">📅 Mês anterior<span class="n" data-n="mesant"></span></button></div>
+      <select class="sel-exame" title="Mostrar só quem tem este exame"><option value="">Qualquer exame</option></select>
+      <select class="sel-lote" hidden title="Filtrar por lote"><option value="">Todos os lotes</option></select>
+      <span class="mostrando"></span>
+    </div>
+    <div id="listaResultado"></div>
+    <datalist id="dlLotes"></datalist>
+  </section>
+ </div>
+
+ <div class="painel" id="abaRevisao" hidden>
+  <div id="revisaoVazia" class="vazio">Carregue o protocolo na aba <b>Conferência</b> para revisar a leitura do OCR.</div>
+  <section id="secRevisao" class="bloco" hidden>
+    <div class="bloco-cab">
+      <div><h2>Revisão da leitura</h2></div>
+      <div class="acoes">
+        <button class="btn" id="btnConferir">Conferir com o fechamento</button>
+      </div>
+    </div>
+    <p class="ajuda">O OCR pode errar números. Linhas em <b class="tag corrigido">corrigido</b> tiveram um dígito recuperado pelo dígito verificador do SIGTAP; em <b class="tag duvida">dúvida</b> precisam que você confirme ou digite o código (os botões mostram os códigos possíveis).</p>
+    <div id="avisosProtocolo"></div>
+    <div class="filtros" id="filtroRev">
+      <div class="busca"><input type="search" placeholder="Buscar paciente, pedido ou exame…" autocomplete="off"><button class="limpar" title="Limpar busca" hidden>×</button></div>
+      <div class="chips"><button class="chip ativo" data-v="duvida">Com dúvida<span class="n" data-n="duvida"></span></button><button class="chip" data-v="corrigido">Corrigidos<span class="n" data-n="corrigido"></span></button><button class="chip" data-v="pendente">Dúvida ou corrigido<span class="n" data-n="pendente"></span></button><button class="chip" data-v="todos">Todos<span class="n" data-n="todos"></span></button></div>
+      <select class="sel-lote" hidden title="Filtrar por lote"><option value="">Todos os lotes</option></select>
+      <button class="btn mini" id="btnIARevisao" title="A IA local relê SÓ os laudos com exame em dúvida ou sem pedido lido (não todos). Nada sai do computador.">🤖 Verificar dúvidas com IA</button>
+      <span class="mostrando"></span>
+    </div>
+    <div id="listaLaudos"></div>
+  </section>
+
+ </div>
+ <div class="painel" id="abaNomes" hidden>
+  <div id="nomesVazio" class="vazio">Carregue o fechamento e o protocolo na aba <b>Conferência</b> para comparar os nomes dos pacientes.</div>
+  <section id="secNomes" class="bloco" hidden>
+    <div class="bloco-cab">
+      <div><h2>Validação de nomes dos pacientes</h2></div>
+      <div class="acoes">
+        <button class="btn fantasma" id="btnCsvNomes">Exportar CSV</button>
+      </div>
+    </div>
+    <p class="ajuda">Compara o nome do paciente no <b>laudo</b> com o nome no <b>fechamento</b> do mesmo pedido. Palavras em <mark class="w parecida">amarelo</mark> têm letra diferente; em <mark class="w falta">vermelho</mark> existem só de um lado.</p>
+    <div id="avisoNomesOcr"></div>
+    <div class="placar nomes" id="placarNomes"></div>
+    <div class="filtros" id="filtroNomes">
+      <div class="busca"><input type="search" placeholder="Buscar nome, pedido ou data de nascimento…" autocomplete="off"><button class="limpar" title="Limpar busca" hidden>×</button></div>
+      <div class="chips"><button class="chip ativo" data-v="comdif">Com diferença<span class="n" data-n="comdif"></span></button><button class="chip" data-v="divergente">Nome diferente<span class="n" data-n="divergente"></span></button><button class="chip" data-v="diferenca">Diferença<span class="n" data-n="diferenca"></span></button><button class="chip" data-v="pequena">Diferença pequena<span class="n" data-n="pequena"></span></button><button class="chip" data-v="pedido">Pedido diferente<span class="n" data-n="pedido"></span></button><button class="chip" data-v="ok">Iguais<span class="n" data-n="ok"></span></button><button class="chip" data-v="todos">Todos<span class="n" data-n="todos"></span></button></div>
+      <select class="sel-lote" hidden title="Filtrar por lote"><option value="">Todos os lotes</option></select>
+      <span class="mostrando"></span>
+    </div>
+    <div id="listaNomes"></div>
+  </section>
+ </div>
+
+ <div class="painel" id="abaHistorico" hidden>
+  <section class="bloco hist">
+    <div class="bloco-cab">
+      <div><h2>Histórico de conferências</h2></div>
+      <div class="acoes">
+        <div class="seg" role="tablist">
+          <button class="seg-b ativo" data-vista="pacientes">Pacientes</button>
+          <button class="seg-b" data-vista="conferencias">Conferências</button>
+          <button class="seg-b" data-vista="conferidos" title="Laudos que você marcou como Conferido">✔ Conferidos</button>
+        </div>
+        <button class="btn fantasma" id="btnHistCsv">Exportar CSV</button>
+        <button class="btn fantasma" id="btnHistBackup" title="Salvar todo o histórico num arquivo">Backup</button>
+        <label class="btn fantasma" title="Restaurar histórico de um backup">Restaurar<input type="file" id="inHistRestaurar" accept="application/json" hidden></label>
+      </div>
+    </div>
+    <p class="ajuda">Cada conferência é salva sozinha neste computador. Marque <b>resolvido</b> quando a pendência já tiver sido acertada no faturamento.</p>
+    <div class="filtros" id="filtroHist">
+      <div class="busca"><input type="search" placeholder="Buscar paciente, pedido, exame ou lote…" autocomplete="off"><button class="limpar" title="Limpar busca" hidden>×</button></div>
+      <div class="periodo"><label>de <input type="date" id="histDe"></label><label>até <input type="date" id="histAte"></label></div>
+      <select class="sel-hist-lote" id="histLote" title="Lote"><option value="">Todos os lotes</option></select>
+      <select class="sel-hist-un" id="histUnidade" title="Unidade"><option value="">Todas as unidades</option></select>
+      <div class="chips">
+        <button class="chip ativo" data-v="pendentes">Pendências em aberto<span class="n" data-n="pendentes"></span></button>
+        <button class="chip" data-v="incompleto">Exame faltando<span class="n" data-n="incompleto"></span></button>
+        <button class="chip" data-v="ausente">Fora do fechamento<span class="n" data-n="ausente"></span></button>
+        <button class="chip" data-v="suspeito">Conferir paciente<span class="n" data-n="suspeito"></span></button>
+        <button class="chip" data-v="amais">Faturado sem laudo<span class="n" data-n="amais"></span></button>
+        <button class="chip" data-v="resolvidos">Resolvidos<span class="n" data-n="resolvidos"></span></button>
+        <button class="chip" data-v="completo">Completos<span class="n" data-n="completo"></span></button>
+        <button class="chip" data-v="todos">Todos<span class="n" data-n="todos"></span></button>
+      </div>
+      <span class="mostrando"></span>
+    </div>
+    <div id="listaHist"></div>
+    <div id="histMais"></div>
+  </section>
+ </div>
+</main>
+
+<div id="modalPapel" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="papelTitulo">
+  <div class="modal-caixa">
+    <header class="modal-cab">
+      <div class="nav-papel" id="papelNav" hidden>
+        <button class="btn mini" id="papelAnt" title="Laudo anterior da lista (←)">◀</button>
+        <span id="papelPos"></span>
+        <button class="btn mini" id="papelProx" title="Próximo laudo da lista (→)">▶</button>
+      </div>
+      <div class="modal-tit"><h2 id="papelTitulo"></h2><small id="papelSub"></small></div>
+      <div class="legenda" id="papelLegenda"><span class="lg falta">falta no fechamento</span><span class="lg ok">faturado</span><span class="lg cab">pedido / paciente</span></div>
+      <div class="zoom">
+        <button class="btn mini fantasma" data-zoom="-" title="Diminuir (−)">−</button>
+        <span id="papelZoom">100%</span>
+        <button class="btn mini fantasma" data-zoom="+" title="Aumentar (+)">+</button>
+        <button class="btn mini fantasma" data-zoom="ajustar" title="Ajustar à largura (0)">Ajustar</button>
+        <button class="btn mini fantasma" data-zoom="laudo" title="Ir para o laudo">Ir ao laudo</button>
+      </div>
+      <button class="btn mini fantasma" id="btnMarcas" aria-pressed="true" title="Mostrar/esconder as marcas coloridas sobre a folha (tecla M)">👁 Marcas</button>
+      <button class="btn mini" id="btnPapelFat" title="Trocar entre a folha do laudo e a folha do fechamento (faturamento) deste pedido">🧾 Ver faturamento</button>
+      <button class="btn mini fantasma" id="btnIAFolha" title="A IA local relê as linhas deste laudo (e logo abaixo dele) procurando exame mal lido ou que o OCR pulou. Nada sai do computador.">🤖 Verificar com IA</button>
+      <button class="fechar" data-fechar title="Fechar (Esc)">×</button>
+    </header>
+    <div class="modal-meio">
+      <div class="modal-corpo" id="papelCorpo"><div class="folha" id="papelFolha"><canvas id="papelCanvas"></canvas><div class="marcas" id="papelMarcas"></div></div></div>
+      <aside class="papel-fat" id="papelFat" aria-label="Paciente e exames no fechamento"></aside>
+    </div>
+  </div>
+</div>
+
+
+<div id="modalDois" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="doisTitulo">
+  <div class="modal-caixa">
+    <header class="modal-cab">
+      <div class="modal-tit"><h2 id="doisTitulo">Comparar laudos</h2><small id="doisSub"></small></div>
+      <button class="fechar" data-fechar title="Fechar (Esc)" style="margin-left:auto">×</button>
+    </header>
+    <div class="dois-corpo" id="doisCorpo"></div>
+  </div>
+</div>
+
+<script src="lib/dexie.min.js"></script>
+<script src="lib/imagem.js"></script>
+<script src="lib/catalogo.js"></script>
+<script src="lib/parser.js"></script>
+<script src="lib/ia.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

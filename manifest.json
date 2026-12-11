@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Conferência de Laudos × Fechamento",
+  "version": "1.34.0",
+  "description": "Confere se os laudos do protocolo AFIP (PDF ou escaneado) estão no PDF de fechamento e se todos os exames foram faturados.",
+  "action": {
+    "default_title": "Abrir conferência de laudos",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "notifications",
+    "storage",
+    "unlimitedStorage",
+    "alarms"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}
