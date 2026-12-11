@@ -439,7 +439,8 @@ function manterDoUsuario(velho, novo) {
   }
   for (const v of velho.laudos.filter((l) => !l.manual && (l.relido || l.pedidoIA || l.iaPedidoLido || l.iaNomeLido || l.pedidoQuase || l.pedidoNoPapel))) {
     const alvo = casarLaudo(v, novo); if (!alvo || alvo.manual) continue;
-    for (const c of ['pedido', 'pedidoOcr', 'pedidoReleitura', 'relido', 'nome', 'data', 'semCabecalho', 'pedidoIlegivel', 'pedidoIA', 'iaPedidoLido', 'nomeOcr', 'nomeIA', 'iaNomeLido', 'pedidoQuase', 'pedidoNoPapel']) if (v[c] !== undefined) alvo[c] = v[c];
+    for (const c of ['pedido', 'pedidoOcr', 'pedidoReleitura', 'relido', 'nome', 'data', 'semCabecalho', 'pedidoIlegivel', 'pedidoIA', 'pedidoRestrito', 'iaPedidoLido', 'nomeOcr', 'nomeIA', 'iaNomeLido', 'pedidoQuase', 'pedidoNoPapel']) if (v[c] !== undefined) alvo[c] = v[c];
+    if (v.iaPedidoComp) Object.defineProperty(alvo, 'iaPedidoComp', { value: v.iaPedidoComp, writable: true, configurable: true, enumerable: false });
   }
   for (const ig of estado.ignorados || []) { const alvo = casarLaudo(ig, novo); if (alvo && !alvo.manual) novo.laudos.splice(novo.laudos.indexOf(alvo), 1); }
 }
@@ -763,6 +764,14 @@ function conferir() {
 /** IA relê o Nº DO PEDIDO no começo da linha do cabeçalho dos laudos que ficaram sem pedido (ou com pedido
  *  que não existe no fechamento). Barato: 3 recortes pequenos por laudo. Só aceita um nº de 10 dígitos que
  *  EXISTE no fechamento, que não é de outro laudo e — se o nome foi lido — cujo nome bate. */
+/** todos os códigos de exame conhecidos (fechamento carregado + catálogo): disputam na leitura restrita, para
+ *  um exame que NÃO foi faturado não ser "achado" como um parecido que foi */
+function codigosConhecidos() {
+  const s = new Set(Object.keys(window.CATALOGO_BASE || {}).filter((c) => /^\d{10}$/.test(c)));
+  for (const p of Object.values(estado.fechamento?.pedidos || {})) for (const it of p.itens || []) if (/^\d{10}$/.test(it.code)) s.add(it.code);
+  return [...s];
+}
+
 async function pedidosComIA() {
   const r = estado.resultado, F = estado.fechamento;
   if (!r || !F || !ia.pronta || !$('#chkIA').checked) return false;
@@ -774,18 +783,29 @@ async function pedidosComIA() {
   const usados = new Set(estado.protocolo.laudos.map((l) => l.pedido).filter(Boolean));
   // o que a IA leu fica guardado no laudo (iaPedidoLido): se carregar outro fechamento depois, decide de novo
   // sem reler a imagem
-  const decidir = (x, lidos) => {
-    const l = x.laudo, cands = new Set();
+  const decidir = (x, lidos, comps) => {
+    const l = x.laudo, cands = new Set(), lidosNum = new Set();
     for (const t of lidos) {
       const d = String(t || '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/(\d)[\s.]+(?=\d)/g, '$1');
-      for (const mm of d.matchAll(/\d{10,}/g)) for (let i = 0; i + 10 <= mm[0].length; i++) { const c = mm[0].slice(i, i + 10); if (F.pedidos[c]) cands.add(c); }
+      for (const mm of d.matchAll(/\d{10,}/g)) for (let i = 0; i + 10 <= mm[0].length; i++) { const c = mm[0].slice(i, i + 10); lidosNum.add(c); if (F.pedidos[c]) cands.add(c); }
     }
-    const ok = [...cands].filter((c) => !usados.has(c) && (!l.nome || C.simNome(C.limparNome(l.nome) || l.nome, F.pedidos[c].nome) >= 0.6));
-    if (ok.length !== 1) return 0;
-    l.pedidoOcr = l.pedido || ''; l.pedido = ok[0]; l.pedidoIA = true; l.pedidoIlegivel = false; usados.add(ok[0]); return 1;
+    const nomeL = C.limparNome(l.nome) || l.nome;
+    const ok = [...cands].filter((c) => !usados.has(c) && (!l.nome || C.simNome(nomeL, F.pedidos[c].nome) >= 0.6));
+    let escolhido = ok.length === 1 ? ok[0] : null;
+    // LEITURA RESTRITA (número meio apagado: a leitura não trouxe os 10 dígitos certinhos): disputam todos os
+    // pedidos livres do fechamento com nome parecido (e os números que a própria leitura achou). Vale se o
+    // vencedor combinar bem com a imagem, ganhar do 2º com folga e tiver nome QUASE IGUAL ao do laudo.
+    if (!escolhido && !ok.length && comps?.length && l.nome) {
+      const disputa = new Set(lidosNum);
+      for (const [p, f] of Object.entries(F.pedidos)) if (!usados.has(p) && C.simNome(nomeL, f.nome) >= 0.5) disputa.add(p);
+      const e = IA.escolher(comps, [...disputa], 4, 1.5);
+      if (e && F.pedidos[e.vencedor] && !usados.has(e.vencedor) && C.simNome(nomeL, F.pedidos[e.vencedor].nome) >= 0.85) { escolhido = e.vencedor; l.pedidoRestrito = true; }
+    }
+    if (!escolhido) return 0;
+    l.pedidoOcr = l.pedido || ''; l.pedido = escolhido; l.pedidoIA = true; l.pedidoIlegivel = false; usados.add(escolhido); return 1;
   };
   let n = 0;
-  for (const x of alvo.filter((x) => x.laudo.iaPedidoLido)) n += decidir(x, x.laudo.iaPedidoLido);
+  for (const x of alvo.filter((x) => x.laudo.iaPedidoLido)) n += decidir(x, x.laudo.iaPedidoLido, x.laudo.iaPedidoComp);
   const ler = alvo.filter((x) => !x.laudo.iaPedidoLido && !x.laudo.pedidoIA);
   if (ler.length) estado.relendo = true;
   try {
@@ -802,8 +822,12 @@ async function pedidosComIA() {
         trechos.push({ y0: cab.y0, y1: cab.y1, x0: 0.02, x1: Math.min(0.5, (cab.x0 || 0.05) + 0.33) }); donos.push(x);
       }
       if (!trechos.length) continue;
-      const res = await pedirIA({ tipo: 'lerTrechos', blob: pg.jpeg, trechos, hm, rotulo: '🤖 IA relendo o nº do pedido: ' + donos.map((x) => x.laudo.nome || x.fechamento?.nome || '?').join(', ') }, [], (m) => { progresso(m.frac, m.rotulo); tituloProgresso(m.frac); });
-      res.textos.forEach((lidos, k) => { donos[k].laudo.iaPedidoLido = lidos; n += decidir(donos[k], lidos); });
+      const res = await pedirIA({ tipo: 'lerTrechos', comp: true, blob: pg.jpeg, trechos, hm, rotulo: '🤖 IA relendo o nº do pedido: ' + donos.map((x) => x.laudo.nome || x.fechamento?.nome || '?').join(', ') }, [], (m) => { progresso(m.frac, m.rotulo); tituloProgresso(m.frac); });
+      res.textos.forEach((lidos, k) => {
+        // as chances dos dígitos ficam no laudo (só na memória): com outro fechamento, decide de novo sem reler
+        Object.defineProperty(donos[k].laudo, 'iaPedidoComp', { value: res.comps?.[k], writable: true, configurable: true, enumerable: false });
+        donos[k].laudo.iaPedidoLido = lidos; n += decidir(donos[k], lidos, res.comps?.[k]);
+      });
     }
   } finally { if (ler.length) { estado.relendo = false; progresso(null); tituloProgresso(null); } }
   if (n) { estado.iaPedidos = n; conferir(); }
@@ -840,7 +864,7 @@ async function nomesComIA() {
         for (const cab of loc.marcas.filter((m) => m.tipo === 'cab').slice(0, 2)) { trechos.push({ y0: cab.y0, y1: cab.y1, x0: 0.02, x1: 0.98 }); donos.push(x); }
       }
       if (!trechos.length) continue;
-      const res = await pedirIA({ tipo: 'lerTrechos', blob: pg.jpeg, trechos, hm, rotulo: '🤖 IA relendo o nome: ' + [...new Set(donos.map((x) => x.fechamento.nome))].join(', ') }, [], (m) => { progresso(m.frac, m.rotulo); tituloProgresso(m.frac); });
+      const res = await pedirIA({ tipo: 'lerTrechos', comp: true, blob: pg.jpeg, trechos, hm, rotulo: '🤖 IA relendo o nome: ' + [...new Set(donos.map((x) => x.fechamento.nome))].join(', ') }, [], (m) => { progresso(m.frac, m.rotulo); tituloProgresso(m.frac); });
       const porLaudo = new Map();
       res.textos.forEach((lidos, k) => { const x = donos[k]; (porLaudo.get(x) || porLaudo.set(x, []).get(x)).push(...lidos); });
       for (const [x, lidos] of porLaudo) {
@@ -881,6 +905,7 @@ async function reforcar(problema, opts = {}) {
   const porPag = new Map();
   for (const x of problema) { const id = x.laudo.pagina; if (estado.paginasImg[id]?.jpeg) (porPag.get(id) || porPag.set(id, []).get(id)).push(x); }
   let mudou = 0, n = 0;
+  const competidores = codigosConhecidos();
   for (const [id, lista] of porPag) {
     n++;
     const pg = estado.paginasImg[id], L = pg.linhas || [];
@@ -919,8 +944,9 @@ async function reforcar(problema, opts = {}) {
     const quem = lista.map((x) => x.laudo.nome || x.fechamento?.nome || 'paciente').join(', ');
     try {
       const rot = `🤖 IA conferindo de novo (folha ${n}/${porPag.size}): ${quem}`;
-      const res = await pedirIA({ tipo: 'reforcar', blob: pg.jpeg, linhas, buracos, esperados: [...esperados], jaTem: [...jaTem], codsLinhas, vizinhos, hm, xc, rotulo: rot }, [],
+      const res = await pedirIA({ tipo: 'reforcar', blob: pg.jpeg, linhas, buracos, esperados: [...esperados], jaTem: [...jaTem], codsLinhas, vizinhos, competidores, hm, xc, rotulo: rot }, [],
         opts.prog ? (m) => opts.prog(m.frac, m.rotulo) : (m) => { progresso(m.frac, m.rotulo); tituloProgresso(m.frac); });
+      estado.iaRestritos = (estado.iaRestritos || 0) + (res.restritos || 0);
       if (!res.trocas.length && !res.novas.length && !res.qtds?.length) continue;
       // aplica no texto da folha (o texto lido é a junção das linhas do OCR, na mesma ordem)
       const prot = estado.paginasProt.find((p) => p.id === id); if (!prot) continue;
@@ -1160,7 +1186,9 @@ function desenharListaResultado() {
     const tagCab = pc.length ? ` <span class="tag cabecalho" title="Nome, pedido ou data do papel não batem com o fechamento (ou não foram lidos). Corrija em ✏️ Corrigir.">🪪 ${esc(pc.join(' · '))}</span>` : '';
     const tagMudou = x.mudouNoFinal ? ` <span class="tag mudou" title="Na conferência provisória (folha a folha) este laudo estava como &quot;${esc(ROT_SIT[x.mudouNoFinal] || x.mudouNoFinal)}&quot;; na conferência final do lote inteiro mudou.">↻ mudou na conferência final</span>` : '';
     const tagNomeIA = l.nomeIA ? ` <span class="tag info" title="A IA local releu o nome no papel: o OCR tinha lido &quot;${esc(l.nomeOcr || '')}&quot;.">🤖 nome relido pela IA</span>` : '';
-    const tagPedIA = l.pedidoIA ? ' <span class="tag info" title="O nº do pedido não tinha sido lido; a IA local releu o começo da linha do cabeçalho e achou este número, que existe no fechamento (e o nome bate).">🤖 pedido lido pela IA</span>' : '';
+    const tagPedIA = l.pedidoIA ? (l.pedidoRestrito
+      ? ' <span class="tag info" title="O nº do pedido estava meio apagado/borrado. A IA local comparou a imagem com os pedidos do fechamento: este é o que mais combina, com folga, e o nome do fechamento é praticamente o mesmo do laudo. Confira no papel se tiver dúvida.">🤖 pedido escolhido pela IA</span>'
+      : ' <span class="tag info" title="O nº do pedido não tinha sido lido; a IA local releu o começo da linha do cabeçalho e achou este número, que existe no fechamento (e o nome bate).">🤖 pedido lido pela IA</span>') : '';
     const tagPedQuase = l.pedidoQuase ? ` <span class="tag info" title="O papel foi lido como &quot;${esc(l.pedidoQuase)}&quot; — só 1 dígito diferente (ou apagado) do pedido desta paciente no fechamento, e o nome bate. A extensão usou o pedido do fechamento.">🔢 pedido com 1 dígito mal lido</span>` : '';
     const tagPedPapel = l.pedidoNoPapel ? ' <span class="tag info" title="O nº do pedido estava impresso na folha, mas fora da linha do nome (folha torta). A extensão achou ele no texto da folha e usou.">🔢 pedido achado na folha</span>' : '';
     const tagManual = l.manual ? ' <span class="tag info" title="Pedido, nome, lote ou exames corrigidos por você">✏️ corrigido por você</span>' : '';

@@ -187,6 +187,24 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+IA ESCOLHE ENTRE OS PEDIDOS E CÓDIGOS QUE EXISTEM (1.39.0)
+- Antes, a IA local relia a linha e ficava só com a letra mais provável de
+  cada pedacinho; se um dígito saísse errado, o número não batia com nada.
+  Agora ela guarda a chance de cada dígito e pergunta: dos pedidos/códigos
+  que existem no fechamento, qual combina melhor com esta imagem?
+- PEDIDO (cabeçalho borrado/apagado): disputam todos os pedidos livres do
+  fechamento com nome parecido. Vale só se o vencedor combinar bem com a
+  imagem, ganhar do 2º com folga e o nome do fechamento for quase igual ao do
+  laudo. Aparece "🤖 pedido escolhido pela IA".
+- CÓDIGO DO EXAME (risco de caneta, borrado): disputam TODOS os códigos
+  conhecidos (fechamento + catálogo), não só os faturados — assim um exame
+  que realmente faltou não vira "achado". Só em linha com cara de exame
+  (nunca cabeçalho, nome ou espaço vazio).
+- Testes: protótipo com 616 cabeçalhos e 1.750 linhas estragadas de 7 jeitos
+  — pedidos achados 456 → 526, códigos 815 → 1.175, nenhum erro. Na
+  extensão, 18 folhas estragadas: 35 → 36 laudos completos, nenhum erro novo;
+  45 folhas normais: 127 de 127, mesmo tempo.
+
 CONFERÊNCIA GRANDE TRAVANDO NO FIM (1.38.1)
 - Desde a 1.36, a conferência podia parar em "Terminando a IA das últimas
   folhas…" e não terminar, quando o lote tinha um LAUDO PARCIAL (papel com só
