@@ -187,6 +187,15 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+CONFERÊNCIA GRANDE TRAVANDO NO FIM (1.38.1)
+- Desde a 1.36, a conferência podia parar em "Terminando a IA das últimas
+  folhas…" e não terminar, quando o lote tinha um LAUDO PARCIAL (papel com só
+  parte dos exames do pedido). Dois recursos usavam o mesmo nome por dentro
+  ("aguardando": a lista dos exames que vêm em outro laudo × o aviso de
+  "aguardando faturamento"). Separados; a conferência volta a terminar.
+- O laudo parcial também podia aparecer, errado, como "⏳ aguardando
+  faturamento". Corrigido junto.
+
 BACKUP AUTOMÁTICO DO HISTÓRICO (1.38.0)
 - Ao fechar a conferência, o Histórico inteiro é salvo num arquivo em
   Downloads\Conferencia de Laudos - backup\backup_historico_AAAA-MM-DD_HHhMM.json

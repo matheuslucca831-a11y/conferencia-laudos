@@ -694,7 +694,7 @@ function corteFechamento() {
 }
 function marcarAguardando() {
   const corte = corteFechamento(); estado.corteFechamento = corte;
-  for (const x of estado.resultado?.resultados || []) x.aguardando = !!(corte && x.situacao === 'ausente' && diaNum(x.laudo.data) > corte);
+  for (const x of estado.resultado?.resultados || []) x.aguardandoFat = !!(corte && x.situacao === 'ausente' && diaNum(x.laudo.data) > corte);
 }
 const fmtDiaNum = (n) => (n ? `${String(n).slice(6, 8)}/${String(n).slice(4, 6)}/${String(n).slice(0, 4)}` : '');
 function pedidosDoPapel() {
@@ -1061,8 +1061,8 @@ function desenharResultado() {
   const nAMais = comAMais.reduce((s, x) => s + x.extras.length, 0);
   if (nAMais) $('#bannerUnidade').innerHTML += `<div class="aviso amais">⚠ ${nAMais} exame(s) faturado(s) que não estão no laudo, em ${comAMais.length} paciente(s). Veja os itens marcados "faturado sem laudo" abaixo.</div>`;
   const cont = { completo: 0, incompleto: 0, ausente: 0, suspeito: 0, aguardando: 0 };
-  r.resultados.forEach((x) => cont[x.aguardando ? 'aguardando' : x.situacao]++);
-  const exFaltando = r.resultados.filter((x) => !x.aguardando).reduce((s, x) => s + x.faltando.length, 0);
+  r.resultados.forEach((x) => cont[x.aguardandoFat ? 'aguardando' : x.situacao]++);
+  const exFaltando = r.resultados.filter((x) => !x.aguardandoFat).reduce((s, x) => s + x.faltando.length, 0);
   const nMesAnt = r.resultados.filter((x) => mesAnterior(x)).length;
   if (nMesAnt) $('#bannerUnidade').innerHTML += `<div class="aviso info">📅 ${nMesAnt} laudo(s) do fim do mês passado foram achados no fechamento de ${esc(estado.fechamento.anteriores.join(', '))} — estão verdes, com a etiqueta do mês. <button class="btn mini fantasma" data-filtro-res="mesant">Ver</button></div>`;
   $('#placar').innerHTML = `
@@ -1084,11 +1084,11 @@ function desenharListaResultado() {
   if (edAberto) estado.rascunho = lerEditor(edAberto); // re-desenho no meio da edição não perde o que foi digitado
   $('#dlLotes').innerHTML = [...new Set((estado.protocolo?.lotes || []).map((x) => x.lote))].map((x) => `<option value="${esc(x)}">`).join('');
   const temAMais = (x) => !!x.extras?.length;
-  const pend = (x) => !x.aguardando && (x.situacao !== 'completo' || temAMais(x));
+  const pend = (x) => !x.aguardandoFat && (x.situacao !== 'completo' || temAMais(x));
   const cab = new Map(r.resultados.map((x) => [x, pendCabecalho(x)]));
   const at = r.resultados.filter((x) => !x.jaConferido);
   F.contar({ suspeito: at.filter((x) => x.situacao === 'suspeito').length, todos: r.resultados.length, pendencias: at.filter(pend).length, incompleto: at.filter((x) => x.situacao === 'incompleto').length,
-    ausente: at.filter((x) => x.situacao === 'ausente' && !x.aguardando).length, aguardando: at.filter((x) => x.aguardando).length, amais: at.filter(temAMais).length, completo: r.resultados.filter((x) => x.situacao === 'completo').length, conferidos: r.resultados.length - at.length, cabecalho: at.filter((x) => cab.get(x).length).length, manual: r.resultados.filter((x) => x.laudo.manual).length, mesant: r.resultados.filter((x) => mesAnterior(x)).length });
+    ausente: at.filter((x) => x.situacao === 'ausente' && !x.aguardandoFat).length, aguardando: at.filter((x) => x.aguardandoFat).length, amais: at.filter(temAMais).length, completo: r.resultados.filter((x) => x.situacao === 'completo').length, conferidos: r.resultados.length - at.length, cabecalho: at.filter((x) => cab.get(x).length).length, manual: r.resultados.filter((x) => x.laudo.manual).length, mesant: r.resultados.filter((x) => mesAnterior(x)).length });
   const chipAnt = $('#filtroRes .chip[data-v="mesant"]'); if (chipAnt) chipAnt.hidden = !estado.fechamento?.anteriores?.length;
   // opções de exame: os que aparecem nos laudos e nos faturados sem laudo, com quantos estão pendentes
   const ex = new Map();
@@ -1110,8 +1110,8 @@ function desenharListaResultado() {
     if (F.chip === 'cabecalho' && !cab.get(x).length) return false;
     if (F.chip === 'manual' && !x.laudo.manual) return false;
     if (['incompleto', 'ausente', 'completo', 'suspeito'].includes(F.chip) && x.situacao !== F.chip) return false;
-    if (F.chip === 'ausente' && x.aguardando) return false;
-    if (F.chip === 'aguardando' && !x.aguardando) return false;
+    if (F.chip === 'ausente' && x.aguardandoFat) return false;
+    if (F.chip === 'aguardando' && !x.aguardandoFat) return false;
     if (F.exame) {
       const noLaudo = x.laudo.itens.some((i) => i.code === F.exame), falta = x.faltando.some((i) => i.code === F.exame), sobra = (x.extras || []).some((e) => e.code === F.exame);
       if (F.chip === 'incompleto' ? !falta : F.chip === 'amais' ? !sobra : !(noLaudo || sobra)) return false;
@@ -1126,7 +1126,7 @@ function desenharListaResultado() {
   F.mostrando(filtradas.length, linhas.length);
   $('#listaResultado').innerHTML = filtradas.map(({ x, idx }) => {
     const l = x.laudo;
-    const rotulo = x.aguardando ? `⏳ aguardando faturamento` : { completo: 'completo', incompleto: x.faltando.length ? `faltam ${x.faltando.length}` : 'quantidade a menos', ausente: 'não está no fechamento', suspeito: x.alerta?.tipo === 'semCabecalho' ? 'cabeçalho ilegível' : 'pessoa errada?' }[x.situacao];
+    const rotulo = x.aguardandoFat ? `⏳ aguardando faturamento` : { completo: 'completo', incompleto: x.faltando.length ? `faltam ${x.faltando.length}` : 'quantidade a menos', ausente: 'não está no fechamento', suspeito: x.alerta?.tipo === 'semCabecalho' ? 'cabeçalho ilegível' : 'pessoa errada?' }[x.situacao];
     let corpo = '';
     const notaCab = l.cabecalhoRelido ? `<div class="alerta-box info">🔎 O cabeçalho deste paciente não tinha sido lido; relendo a folha com imagem reforçada achei o pedido <code>${esc(l.pedido)}</code>. Confira no papel.</div>`
       : l.confirmadoManual ? `<div class="alerta-box info">✔ Paciente escolhido por você (pedido <code>${esc(l.pedido)}</code>).</div>` : '';
@@ -1167,8 +1167,8 @@ function desenharListaResultado() {
     const loteTxt = l.lote ? ` · lote <code>${esc(l.lote)}</code>${l.loteIncerto && !l.manual ? ' <span class="tag duvida" title="O número do lote não foi lido nesta folha: deduzi pela folha vizinha. Confira e corrija se precisar.">lote ?</span>' : ''}` : ' · <span class="tag duvida">sem lote</span>';
     const obs = l.obs ? `<div class="obs-box">📝 ${esc(l.obs)}</div>` : '';
     const editando = estado.editando === l;
-    return `<div class="res ${x.aguardando ? "aguardando" : x.situacao}${x.extras?.length ? ' com-amais' : ''}${editando ? ' editando' : ''}${x.jaConferido ? ' conferido' : ''}">
-      <div class="res-cab"><span class="tag ${x.aguardando ? 'aguardando' : x.situacao}" ${x.aguardando ? `title="Não está neste fechamento, mas a data do laudo (${esc(l.data)}) é depois do último atendimento que ele cobre (${fmtDiaNum(estado.corteFechamento)}): vai para o próximo faturamento. O Histórico guarda para conferir quando ele chegar."` : ''}>${rotulo}</span>${tagAnt}${tagAMais}${tagMudou}${tagCab}${tagPedPapel}${tagPedQuase}${tagPedIA}${tagNomeIA}${tagManual}<span class="nome">${esc(l.nome || (x.como === 'exames' && x.fechamento ? x.fechamento.nome : '(sem nome)'))}</span>${x.como === 'exames' ? ' <span class="tag duvida" title="O cabeçalho (pedido e nome) deste laudo não foi lido no papel. O paciente foi achado porque os exames lidos batem com um único pedido do fechamento. Abra Ver no papel para conferir.">cabeçalho não lido</span>' : ''}
+    return `<div class="res ${x.aguardandoFat ? "aguardando" : x.situacao}${x.extras?.length ? ' com-amais' : ''}${editando ? ' editando' : ''}${x.jaConferido ? ' conferido' : ''}">
+      <div class="res-cab"><span class="tag ${x.aguardandoFat ? 'aguardando' : x.situacao}" ${x.aguardandoFat ? `title="Não está neste fechamento, mas a data do laudo (${esc(l.data)}) é depois do último atendimento que ele cobre (${fmtDiaNum(estado.corteFechamento)}): vai para o próximo faturamento. O Histórico guarda para conferir quando ele chegar."` : ''}>${rotulo}</span>${tagAnt}${tagAMais}${tagMudou}${tagCab}${tagPedPapel}${tagPedQuase}${tagPedIA}${tagNomeIA}${tagManual}<span class="nome">${esc(l.nome || (x.como === 'exames' && x.fechamento ? x.fechamento.nome : '(sem nome)'))}</span>${x.como === 'exames' ? ' <span class="tag duvida" title="O cabeçalho (pedido e nome) deste laudo não foi lido no papel. O paciente foi achado porque os exames lidos batem com um único pedido do fechamento. Abra Ver no papel para conferir.">cabeçalho não lido</span>' : ''}
       <span class="meta">pedido <code>${esc(l.pedido || (x.como === 'exames' ? 'não lido' : '?'))}</code> · ${esc(l.data)} · ${l.itens.length} exames${loteTxt}${via}</span>
       <span class="acoes-res">${estado.paginasImg[l.pagina] ? `<button class="btn mini fantasma" data-papel="${idx}" title="Ver este laudo no papel e o que foi faturado">🔍 Ver no papel</button>` : ''}
       ${x.mesmoPedido?.length ? `<button class="btn mini" data-comparar="${idx}" title="Abrir este laudo e o outro ligado ao mesmo pedido lado a lado">🔍 Comparar os dois</button>` : ''}
@@ -1877,7 +1877,7 @@ async function salvarHistorico() {
         // os exames do laudo como estão no papel (ordem, quantidade) e se estão no fechamento — para conferir depois
         itens: l.itens.filter((i) => i.code).map((i) => ({ code: i.code, desc: i.desc || '', qtd: i.qtd || 1, fat: x.presentes?.some((p) => p.code === i.code && p.fat) ? 1 : 0 })),
         temRecorte: estado.paginasImg[l.pagina]?.jpeg && (x.situacao !== 'completo' || x.extras?.length) ? 1 : 0,
-        aguardando: x.aguardando ? 1 : 0,
+        aguardando: x.aguardandoFat ? 1 : 0,
         // a parte do FATURAMENTO deste pedido (como estava no fechamento), para comparar depois no Histórico
         fatItens: (x.fechamento?.itens || []).map((i) => ({ code: i.code, desc: i.desc || '', qtd: i.qtd || 1, valor: i.valor || '' })),
         competencia: x.fechamento ? (x.fechamento.itens?.[0]?.anterior || f.competencia || '') : '',
