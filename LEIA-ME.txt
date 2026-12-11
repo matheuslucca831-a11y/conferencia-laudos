@@ -187,6 +187,23 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+AGUARDANDO FATURAMENTO E HISTÓRICO QUE CONFERE DE NOVO (1.36.0)
+- ⏳ AGUARDANDO FATURAMENTO: laudo que não está no fechamento e cuja data é
+  DEPOIS do último atendimento que o fechamento cobre (ex.: fechamento até
+  30/11 e laudo de 03/12) vai para o próximo faturamento. Não é erro: sai
+  das "Pendências" e de "Fora do fechamento", ganha quadro e filtro próprios.
+  "Fora do fechamento" fica só para o que devia estar e não está.
+- O Histórico guarda também a PARTE DO FATURAMENTO de cada laudo: em
+  "▸ Exames do laudo" aparecem lado a lado o que está no papel e o que foi
+  faturado (pedido, quantidade, valor).
+- 🔄 CONFERIR COM O FECHAMENTO CARREGADO (Histórico): com o fechamento do
+  mês seguinte carregado, confere as pendências e os "aguardando
+  faturamento" guardados — pelo nº do pedido ou pelo nome. Os que agora
+  batem ficam "resolvido" com a nota "✔ faturado em <competência>"; os que
+  ainda têm diferença continuam pendentes, já com o faturamento novo.
+- ✏️ CORRIGIR NO HISTÓRICO: nome, pedido, data e os exames (um por linha,
+  "quantidade código"). Com o fechamento carregado, confere de novo na hora.
+
 VERSÃO NO TOPO (1.35.0)
 - O número da versão instalada aparece ao lado do título (ex.: v1.35.0),
   para conferir se a atualização automática chegou.

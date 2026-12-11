@@ -412,3 +412,18 @@ body.com-modal { overflow: hidden; }
 .dlg-recorte img { display: block; width: 100%; height: auto; }
 .aviso-versao { position: sticky; top: 0; z-index: 90; background: #eef5fb; border-bottom: 2px solid #0072b2; color: #0b3d5c; padding: 8px 16px; font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .versao-app { font-size: 12px; font-weight: 600; opacity: .75; margin-left: 8px; padding: 2px 8px; border: 1px solid currentColor; border-radius: 999px; vertical-align: middle; }
+/* aguardando faturamento (vai para o próximo fechamento — não é erro) */
+.tag.aguardando { background: #e8eef5; color: #3d556e; border: 1px dashed #7d95ad; }
+.res.aguardando { border-left-color: #7d95ad; background: #f7f9fb; }
+.placar .aguardando { background: #f2f5f9; border-color: #a9bbcd; }
+.placar .aguardando b { color: #3d556e; }
+.hrow.s-aguardando { border-left-color: #7d95ad; }
+.hex-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.hex-cols h4 { margin: 2px 0 6px; font-size: 13px; }
+.hex-cols ol { columns: 1; }
+.hist-exames li.amais code { color: #6b3fa0; }
+.hist-editor { background: #fffdf6; border: 1px solid #e6d9a8; border-radius: 8px; padding: 10px 12px; margin: 4px 0 8px; }
+.hist-editor .he-ex { display: block; margin-top: 8px; font-size: 12.5px; }
+.hist-editor textarea { width: 100%; font: 13px var(--mono, monospace); margin-top: 4px; }
+.hist-editor .he-acoes { margin-top: 8px; display: flex; gap: 8px; }
+@media (max-width: 900px) { .hex-cols { grid-template-columns: 1fr; } }
