@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+treino-especialista/dados/
+treino-especialista/real_check.pkl
+treino-especialista/pesos*.npz
