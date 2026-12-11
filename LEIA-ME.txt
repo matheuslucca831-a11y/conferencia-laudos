@@ -187,6 +187,15 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+LAUDOS GUARDADOS × FECHAMENTO NOVO, SOZINHO (1.37.0)
+- Os laudos que entram antes do faturamento deles (⏳ aguardando) ficam
+  guardados no Histórico: exames, quantidade, pedido, nome e a imagem.
+- Quando o próximo fechamento for carregado, a extensão confere SOZINHA
+  esses laudos guardados (e as pendências antigas) com ele — não precisa
+  carregar aqueles protocolos de novo. Aparece um aviso embaixo do resumo
+  do fechamento: quantos agora batem (ficam "resolvido", "faturado em
+  <competência>"), quantos ainda têm diferença e quantos ainda não estão.
+
 AGUARDANDO FATURAMENTO E HISTÓRICO QUE CONFERE DE NOVO (1.36.0)
 - ⏳ AGUARDANDO FATURAMENTO: laudo que não está no fechamento e cuja data é
   DEPOIS do último atendimento que o fechamento cobre (ex.: fechamento até

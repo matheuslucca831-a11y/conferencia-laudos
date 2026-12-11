@@ -76,6 +76,27 @@ async function carregarFechamentos(files) {
   progresso(null);
   desenharResumoFechamento();
   if (estado.protocolo) conferir();
+  laudosGuardadosNoFechamento().catch((e) => console.warn('histórico × fechamento', e));
+}
+
+/** LAUDOS JÁ GUARDADOS (de protocolos anteriores) × FECHAMENTO NOVO: os laudos que ficaram "aguardando
+ *  faturamento" ou pendentes no Histórico são conferidos SOZINHOS com o fechamento que acabou de ser
+ *  carregado — não precisa escanear/carregar aqueles protocolos de novo. O resultado aparece num aviso. */
+async function laudosGuardadosNoFechamento() {
+  const F = estado.fechamento; if (!F) return;
+  hist.laudos = await db.laudos.toArray();
+  const alvo = hist.laudos.filter((l) => !l.resolvido && (l.aguardando || pendente(l)) && l.conferenciaId !== estado.histId);
+  const mud = alvo.filter((l) => reconferirLinha(l, F));
+  if (mud.length) await db.laudos.bulkPut(mud);
+  const ok = mud.filter((l) => l.resolvido).length;
+  let el = $('#avisoGuardados');
+  if (!el) { el = document.createElement('div'); el.id = 'avisoGuardados'; $('#resFechamento').after(el); }
+  el.className = 'aviso info';
+  const partes = [ok && `<b>${ok}</b> agora batem (marcados como resolvidos, "faturado em ${esc(F.competencia || 'este fechamento')}")`,
+    mud.length - ok && `<b>${mud.length - ok}</b> foram achados mas ainda têm diferença`, alvo.length - mud.length && `${alvo.length - mud.length} ainda não estão nele`].filter(Boolean);
+  el.innerHTML = !alvo.length ? '' : `📥 <b>Laudos guardados de protocolos anteriores:</b> ${alvo.length} estavam aguardando faturamento ou pendentes. Neste fechamento: ${partes.join(', ')}. <button class="btn mini fantasma" data-ir-aba="historico">Ver no Histórico</button>`;
+  el.hidden = !alvo.length;
+  if (mud.length && $('#secHistorico') && !$('#secHistorico').hidden) desenharHistorico();
 }
 
 function mesclarFechamentos() {
@@ -2432,7 +2453,7 @@ $('#chkIA').addEventListener('change', async () => { store.set('usarIA', $('#chk
 (async () => { $('#chkIA').checked = await store.get('usarIA', true); await prepararIA(); try { if (proc.w) await configurarWorker(); } catch {} })();
 
 // para testes automatizados
-window.__conf = { estado, carregarFechamentos, carregarProtocolo, conferir, mesclarFechamentos, lerProtocoloAtual, get verificarComIA() { return verificarComIA; }, get pedidosComIA() { return pedidosComIA; }, get localizarLaudo() { return localizarLaudo; } };
+window.__conf = { estado, carregarFechamentos, carregarProtocolo, conferir, mesclarFechamentos, lerProtocoloAtual, get verificarComIA() { return verificarComIA; }, get pedidosComIA() { return pedidosComIA; }, get localizarLaudo() { return localizarLaudo; }, get laudosGuardadosNoFechamento() { return laudosGuardadosNoFechamento; } };
 
 // ---------- aviso de versão nova (atualização automática pelo GitHub) ----------
 function avisoNovaVersao(versao) {
