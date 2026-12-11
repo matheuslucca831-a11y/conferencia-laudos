@@ -441,6 +441,7 @@ function manterDoUsuario(velho, novo) {
     const alvo = casarLaudo(v, novo); if (!alvo || alvo.manual) continue;
     for (const c of ['pedido', 'pedidoOcr', 'pedidoReleitura', 'relido', 'nome', 'data', 'semCabecalho', 'pedidoIlegivel', 'pedidoIA', 'pedidoRestrito', 'iaPedidoLido', 'nomeOcr', 'nomeIA', 'iaNomeLido', 'pedidoQuase', 'pedidoNoPapel']) if (v[c] !== undefined) alvo[c] = v[c];
     if (v.iaPedidoComp) Object.defineProperty(alvo, 'iaPedidoComp', { value: v.iaPedidoComp, writable: true, configurable: true, enumerable: false });
+    if (v.iaPedidoCompEsp) Object.defineProperty(alvo, 'iaPedidoCompEsp', { value: v.iaPedidoCompEsp, writable: true, configurable: true, enumerable: false });
   }
   for (const ig of estado.ignorados || []) { const alvo = casarLaudo(ig, novo); if (alvo && !alvo.manual) novo.laudos.splice(novo.laudos.indexOf(alvo), 1); }
 }
@@ -783,7 +784,7 @@ async function pedidosComIA() {
   const usados = new Set(estado.protocolo.laudos.map((l) => l.pedido).filter(Boolean));
   // o que a IA leu fica guardado no laudo (iaPedidoLido): se carregar outro fechamento depois, decide de novo
   // sem reler a imagem
-  const decidir = (x, lidos, comps) => {
+  const decidir = (x, lidos, comps, compsEsp) => {
     const l = x.laudo, cands = new Set(), lidosNum = new Set();
     for (const t of lidos) {
       const d = String(t || '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/(\d)[\s.]+(?=\d)/g, '$1');
@@ -798,14 +799,16 @@ async function pedidosComIA() {
     if (!escolhido && !ok.length && comps?.length && l.nome) {
       const disputa = new Set(lidosNum);
       for (const [p, f] of Object.entries(F.pedidos)) if (!usados.has(p) && C.simNome(nomeL, f.nome) >= 0.5) disputa.add(p);
-      const e = IA.escolher(comps, [...disputa], 4, 1.5);
-      if (e && F.pedidos[e.vencedor] && !usados.has(e.vencedor) && C.simNome(nomeL, F.pedidos[e.vencedor].nome) >= 0.85) { escolhido = e.vencedor; l.pedidoRestrito = true; }
+      // as duas IAs (geral + especialista) opinam; cada escolha só conta se o nome do fechamento for quase igual
+      const aceita = (p) => !!F.pedidos[p] && !usados.has(p) && C.simNome(nomeL, F.pedidos[p].nome) >= 0.85;
+      const e = IA.escolherJuntas(comps, compsEsp, [...disputa], 4, 1.5, aceita);
+      if (e) { escolhido = e.vencedor; l.pedidoRestrito = true; if (e.pelaEspecialista) estado.iaPedidosEsp = (estado.iaPedidosEsp || 0) + 1; }
     }
     if (!escolhido) return 0;
     l.pedidoOcr = l.pedido || ''; l.pedido = escolhido; l.pedidoIA = true; l.pedidoIlegivel = false; usados.add(escolhido); return 1;
   };
   let n = 0;
-  for (const x of alvo.filter((x) => x.laudo.iaPedidoLido)) n += decidir(x, x.laudo.iaPedidoLido, x.laudo.iaPedidoComp);
+  for (const x of alvo.filter((x) => x.laudo.iaPedidoLido)) n += decidir(x, x.laudo.iaPedidoLido, x.laudo.iaPedidoComp, x.laudo.iaPedidoCompEsp);
   const ler = alvo.filter((x) => !x.laudo.iaPedidoLido && !x.laudo.pedidoIA);
   if (ler.length) estado.relendo = true;
   try {
@@ -826,7 +829,8 @@ async function pedidosComIA() {
       res.textos.forEach((lidos, k) => {
         // as chances dos dígitos ficam no laudo (só na memória): com outro fechamento, decide de novo sem reler
         Object.defineProperty(donos[k].laudo, 'iaPedidoComp', { value: res.comps?.[k], writable: true, configurable: true, enumerable: false });
-        donos[k].laudo.iaPedidoLido = lidos; n += decidir(donos[k], lidos, res.comps?.[k]);
+        Object.defineProperty(donos[k].laudo, 'iaPedidoCompEsp', { value: res.compsEsp?.[k], writable: true, configurable: true, enumerable: false });
+        donos[k].laudo.iaPedidoLido = lidos; n += decidir(donos[k], lidos, res.comps?.[k], res.compsEsp?.[k]);
       });
     }
   } finally { if (ler.length) { estado.relendo = false; progresso(null); tituloProgresso(null); } }
@@ -946,7 +950,7 @@ async function reforcar(problema, opts = {}) {
       const rot = `🤖 IA conferindo de novo (folha ${n}/${porPag.size}): ${quem}`;
       const res = await pedirIA({ tipo: 'reforcar', blob: pg.jpeg, linhas, buracos, esperados: [...esperados], jaTem: [...jaTem], codsLinhas, vizinhos, competidores, hm, xc, rotulo: rot }, [],
         opts.prog ? (m) => opts.prog(m.frac, m.rotulo) : (m) => { progresso(m.frac, m.rotulo); tituloProgresso(m.frac); });
-      estado.iaRestritos = (estado.iaRestritos || 0) + (res.restritos || 0);
+      estado.iaRestritos = (estado.iaRestritos || 0) + (res.restritos || 0); estado.iaRestritosEsp = (estado.iaRestritosEsp || 0) + (res.restritosEsp || 0); if (res.especialista) estado.iaEspecialistaOk = true;
       if (!res.trocas.length && !res.novas.length && !res.qtds?.length) continue;
       // aplica no texto da folha (o texto lido é a junção das linhas do OCR, na mesma ordem)
       const prot = estado.paginasProt.find((p) => p.id === id); if (!prot) continue;

@@ -8,6 +8,7 @@ let iaDisponivel = false;
 try { importScripts('lib/ort/ort.wasm.min.js', 'lib/ia.js'); iaDisponivel = true; } catch (e) { console.warn('IA indisponível', e); }
 let iaLigada = false;
 const baseOrt = new URL('./lib/ort/', self.location.href).href;
+const urlEspecialista = new URL('./lib/modelos/especialista-digitos.onnx', self.location.href).href;
 
 const C = self.Conf;
 const base = new URL('./lib/tesseract/', self.location.href).href;
@@ -294,11 +295,12 @@ self.onmessage = async (e) => {
       // IA lê trechos soltos da folha (ex.: o começo da linha do cabeçalho, onde fica o nº do pedido).
       // Cada trecho é lido no meio e um pouco acima/abaixo (a folha torta desloca a linha).
       if (!iaDisponivel || !(await IA.carregar(baseOrt))) throw new Error('IA indisponível');
+      if (m.comp) await IA.carregarEspecialista(urlEspecialista);
       const bmp = await createImageBitmap(m.blob), W = bmp.width, H = bmp.height, hm = m.hm || 0.012;
-      const textos = [], comps = [];
+      const textos = [], comps = [], compsEsp = [];
       let k = 0;
       for (const t of m.trechos) {
-        const lidos = [], cps = [];
+        const lidos = [], cps = [], cpe = [];
         // caixa alta (o OCR juntou 2 linhas): varre de meia em meia linha; normal: meio e ±0,35 linha
         const cys = t.y1 - t.y0 > hm * 1.6 ? Array.from({ length: Math.ceil((t.y1 - t.y0) / (hm / 2)) }, (_, i) => t.y0 + hm / 2 + i * hm / 2).filter((c) => c < t.y1)
           : [0, -0.35, 0.35].map((d) => (t.y0 + t.y1) / 2 + d * hm);
@@ -309,18 +311,19 @@ self.onmessage = async (e) => {
           const cv = new OffscreenCanvas(sw, sh), ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, sw, sh);
           ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, sw, sh);
           const r = await IA.lerLinha(cv, { comp: !!m.comp });
-          if (m.comp) { lidos.push(r.texto); cps.push(r.comp); } else lidos.push(r);
+          if (m.comp) { lidos.push(r.texto); cps.push(r.comp); if (r.compEsp) cpe.push(r.compEsp); } else lidos.push(r);
         }
-        textos.push(lidos); comps.push(cps);
+        textos.push(lidos); comps.push(cps); compsEsp.push(cpe);
         self.postMessage({ tipo: 'progresso', req, frac: ++k / m.trechos.length, rotulo: m.rotulo });
       }
       bmp.close?.();
-      self.postMessage({ tipo: 'ok', req, textos, comps: m.comp ? comps : undefined });
+      self.postMessage({ tipo: 'ok', req, textos, comps: m.comp ? comps : undefined, compsEsp: m.comp ? compsEsp : undefined });
     } else if (m.tipo === 'reforcar') {
       // 2ª passada, SÓ nos laudos com problema depois da conferência: cada linha do laudo é lida pela IA em 3
       // recortes; vale a leitura que traz um código com dígito certo e, de preferência, um dos códigos que o
       // fechamento faturou para aquele paciente ("esperados"). Buracos entre linhas: só entra exame esperado.
       if (!iaDisponivel || !(await IA.carregar(baseOrt))) throw new Error('IA indisponível');
+      await IA.carregarEspecialista(urlEspecialista);
       const bmp = await createImageBitmap(m.blob), W = bmp.width, H = bmp.height;
       const esperados = new Set(m.esperados || []), jaTem = new Set(m.jaTem || []);
       const hm = m.hm || 0.012;
@@ -341,20 +344,23 @@ self.onmessage = async (e) => {
         const cv = new OffscreenCanvas(sw, sh), ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, sw, sh);
         ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, sw, sh);
         const r = await IA.lerLinha(cv, { comp: true });
-        compsLidos.push(r.comp);
+        compsLidos.push(r.comp); if (r.compEsp) compsLidosEsp.push(r.compEsp);
         return r.texto;
       };
       // LEITURA RESTRITA: quando nenhuma leitura trouxe um código faturado, pergunta qual dos códigos que
       // existem (fechamento + catálogo + os que a própria leitura achou) combina melhor com as imagens.
       // Só vale se o vencedor for um faturado para o paciente, combinar bem e ganhar do 2º com folga.
-      let compsLidos = [];
+      let compsLidos = [], compsLidosEsp = [];
       const competidores = new Set(m.competidores || []);
       const fmtC = (c) => c.replace(/^(\d{2})(\d{2})(\d{2})(\d{3})(\d)$/, '$1.$2.$3.$4-$5');
       const restrito = (achados) => {
         if (!esperados.size || !compsLidos.length) return null;
         const cands = [...new Set([...competidores, ...esperados, ...achados])].filter((c) => /^\d{10}$/.test(c));
-        const e = IA.escolher(compsLidos, cands.map(fmtC), 6, 2);
+        // as duas IAs (geral + especialista): vale uma OU outra, se não apontarem códigos diferentes; o
+        // vencedor tem de ser um exame faturado para o paciente
+        const e = IA.escolherJuntas(compsLidos, compsLidosEsp, cands.map(fmtC), 6, 2);
         const c = e && e.vencedor.replace(/\D/g, '');
+        if (c && esperados.has(c) && e.pelaEspecialista) restritosEsp++;
         return c && esperados.has(c) ? c : null;
       };
       const codDe = (t) => {
@@ -367,7 +373,7 @@ self.onmessage = async (e) => {
       const avisar = () => self.postMessage({ tipo: 'progresso', req, frac: feito / Math.max(1, total), rotulo: m.rotulo });
       const trocas = [], novas = [];
       const qtds = [];
-      let restritos = 0;
+      let restritos = 0, restritosEsp = 0;
       // QUANTIDADE (coluna "Qtde" antes do código): o OCR troca "1" por "2", "11", "21"… Só nas linhas cuja
       // quantidade não bate com a faturada. A IA lê o começo da linha; vale o número logo antes do código.
       const qtdDe = (t) => {
@@ -393,7 +399,7 @@ self.onmessage = async (e) => {
         if (atual && !esperados.size) { feito += 9; continue; } // sem fechamento: código válido não tem com o que trocar
         let melhor = null;
         const cs = centros(l.y0, l.y1), achados = [];
-        compsLidos = [];
+        compsLidos = []; compsLidosEsp = [];
         tentativas: for (const jan of janelas) for (const cy of cs) {
           const t = await ler(l.y0, l.y1, 0, jan, cy); feito++; avisar();
           const c = codDe(t); if (c) achados.push(c);
@@ -431,7 +437,7 @@ self.onmessage = async (e) => {
         }
       }
       bmp.close();
-      self.postMessage({ tipo: 'ok', req, trocas, novas, qtds, restritos });
+      self.postMessage({ tipo: 'ok', req, trocas, novas, qtds, restritos, restritosEsp, especialista: compsLidosEsp.length > 0 || restritosEsp > 0 });
     } else if (m.tipo === 'testarIA') {
       // mede o tempo de uma linha típica de protocolo e se a IA lê certo
       if (!iaDisponivel) throw new Error('a IA não carregou neste navegador');

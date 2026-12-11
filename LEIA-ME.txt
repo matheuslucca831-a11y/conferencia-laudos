@@ -187,6 +187,21 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+MODELO ESPECIALISTA DE DÍGITOS (1.40.0)
+- Uma segunda IA local, pequena (1,4 MB, vai dentro da extensão — não baixa
+  nada), que só lê dígitos, ponto, traço e barra. Treinada só com linhas
+  FALSAS no estilo do protocolo AFIP (nenhum dado de paciente); o gerador e o
+  treino estão em treino-especialista/.
+- Ela opina junto com a IA geral na escolha entre pedidos/códigos que existem:
+  vale a escolha de uma OU da outra, desde que as duas não apontem números
+  diferentes (as travas de nome e de exame faturado continuam).
+- Testes com recortes reais estragados de 7 jeitos: códigos achados 1.191 →
+  1.422 (+19%), pedidos 513 → 524, nenhum erro, nenhuma pendência escondida,
+  nenhum pedido inventado. Na extensão: 18 folhas estragadas 36 de 38 (igual à
+  1.39.0, +1 linha consertada), 45 folhas normais 127 de 127. ~5–8% mais lento
+  só nos laudos que a IA relê.
+- Treinar mais não aumenta o tamanho (muda os valores, não a quantidade).
+
 IA ESCOLHE ENTRE OS PEDIDOS E CÓDIGOS QUE EXISTEM (1.39.0)
 - Antes, a IA local relia a linha e ficava só com a letra mais provável de
   cada pedacinho; se um dígito saísse errado, o número não batia com nada.
