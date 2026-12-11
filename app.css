@@ -427,3 +427,6 @@ body.com-modal { overflow: hidden; }
 .hist-editor textarea { width: 100%; font: 13px var(--mono, monospace); margin-top: 4px; }
 .hist-editor .he-acoes { margin-top: 8px; display: flex; gap: 8px; }
 @media (max-width: 900px) { .hex-cols { grid-template-columns: 1fr; } }
+
+.info-backup { margin-top: -4px; }
+.info-backup .erro, #ultimoBackup.erro { color: #b4006e; font-weight: 600; }

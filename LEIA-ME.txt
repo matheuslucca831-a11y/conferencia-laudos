@@ -187,6 +187,22 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+BACKUP AUTOMÁTICO DO HISTÓRICO (1.38.0)
+- Ao fechar a conferência, o Histórico inteiro é salvo num arquivo em
+  Downloads\Conferencia de Laudos - backup\backup_historico_AAAA-MM-DD_HHhMM.json
+  (Chrome/Edge só deixam a extensão salvar dentro de Downloads).
+- Ficam os 3 arquivos mais recentes; o mais velho é apagado sozinho.
+- Só salva quando algo mudou (conferência nova, correção, "Conferido"...).
+  Também salva a cada 30 min com a conferência aberta, e ao abrir o Chrome se
+  ele foi fechado de uma vez sem dar tempo.
+- O arquivo leva tudo: conferências, laudos, exames, faturamento, marcas
+  "Conferido", correções, as imagens dos laudos e o que a extensão aprendeu.
+- Se a extensão for apagada (ou trocar de pasta): carregar a extensão de novo,
+  ir em Histórico > Restaurar e escolher o arquivo mais novo dessa pasta.
+- No Histórico aparece quando foi o último backup, e o botão "Salvar agora".
+- Os arquivos têm nomes e pedidos de pacientes: ficam só neste computador,
+  como o Histórico. Não mandar por e-mail/WhatsApp.
+
 ATUALIZADOR SEM .VBS (1.37.3)
 - Em alguns computadores o antivirus bloqueia o atualizar-oculto.vbs e aparece
   a caixa "Windows Script Host ... Permissao negada (800A0046)" a cada 15 min,

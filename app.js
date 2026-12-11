@@ -1774,18 +1774,8 @@ $('#placarNomes').addEventListener('click', (e) => { const d = e.target.closest(
 
 
 // ---------- Histórico (Dexie / IndexedDB, fica neste computador) ----------
-const db = new Dexie('conferencia_laudos');
-db.version(1).stores({
-  conferencias: '++id, criadoEm, *lotes, *unidades',
-  laudos: '++id, conferenciaId, pedido, lote, unidade, situacao, resolvido, criadoEm',
-});
-// v2: laudos marcados "Conferido" pelo usuário — some da lista e dos avisos nas próximas conferências
-db.version(2).stores({ conferidos: '&chave, pedido, conferidoEm' });
-// v3: exames de cada pedido que já vieram em algum laudo (para o laudo que chega depois — urina, HIV — não
-// apontar o resto do pedido como "faturado sem laudo", e para o resto não ficar pendente quando ele chegar)
-db.version(3).stores({ vistos: '&chave, pedido' });
-// v4: recorte da folha (imagem do laudo) das PENDÊNCIAS, para conferir depois pelo Histórico sem o scan
-db.version(4).stores({ recortes: '&chave, conferenciaId' });
+const db = BancoLaudos.abrirBanco();   // esquema em lib/banco.js
+BancoLaudos.vigiarMudancas(db);       // avisa o backup automático que algo mudou
 estado.vistos = new Map();
 db.vistos.toArray().then((ls) => { for (const v of ls) (estado.vistos.get(v.pedido) || estado.vistos.set(v.pedido, new Set()).get(v.pedido)).add(v.code); }).catch(() => {});
 async function guardarVistos() {
@@ -2214,7 +2204,7 @@ $('#btnHistCsv').addEventListener('click', () => {
   csvHistorico(lista, `historico_conferencias_${new Date().toISOString().slice(0, 10)}.csv`);
 });
 $('#btnHistBackup').addEventListener('click', async () => {
-  const dados = { app: 'conferencia-laudos', versao: 1, exportadoEm: new Date().toISOString(), conferencias: await db.conferencias.toArray(), laudos: await db.laudos.toArray(), conferidos: await db.conferidos.toArray(), vistos: await db.vistos.toArray() };
+  const dados = await BancoLaudos.montarBackup(db);   // completo: inclui as imagens dos laudos e o que a extensão aprendeu
   baixar(`backup_historico_laudos_${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(dados), 'application/json');
 });
 $('#inHistRestaurar').addEventListener('change', async (e) => {
@@ -2223,25 +2213,52 @@ $('#inHistRestaurar').addEventListener('change', async (e) => {
     const dados = JSON.parse(await file.text());
     if (dados.app !== 'conferencia-laudos') throw new Error('arquivo não é um backup desta extensão');
     const existentes = new Set((await db.conferencias.toArray()).map((c) => c.criadoEm + '|' + c.lotes.join(',')));
-    let n = 0;
+    let n = 0, ni = 0;
+    const novosIds = new Map();   // id da conferência no backup → id aqui
     await db.transaction('rw', db.conferencias, db.laudos, async () => {
       for (const c of dados.conferencias) {
         if (existentes.has(c.criadoEm + '|' + c.lotes.join(','))) continue;
-        const { id, ...resto } = c; const novo = await db.conferencias.add(resto); n++;
+        const { id, ...resto } = c; const novo = await db.conferencias.add(resto); n++; novosIds.set(id, novo);
         await db.laudos.bulkAdd(dados.laudos.filter((l) => l.conferenciaId === id).map(({ id: _x, ...l }) => ({ ...l, conferenciaId: novo })));
       }
     });
+    // imagens dos laudos (backup 1.38+): a chave começa com o id da conferência, que muda ao restaurar
+    for (const r of dados.recortes || []) {
+      const novo = novosIds.get(r.conferenciaId); if (!novo) continue;
+      try { await db.recortes.put({ chave: novo + r.chave.slice(String(r.conferenciaId).length), conferenciaId: novo, blob: BancoLaudos.deBase64(r.b64, r.tipo) }); ni++; } catch {}
+    }
+    // o que a extensão aprendeu (códigos e equivalências): junta com o daqui, sem apagar nada
+    if (dados.config) {
+      for (const [k, v] of Object.entries(dados.config.aprendidos || {})) estado.aprendidos[k] = [...new Set([...(estado.aprendidos[k] || []), ...v])].slice(-5);
+      for (const [k, v] of Object.entries(dados.config.equivalencias || {})) estado.equivalencias[k] = [...new Set([...(estado.equivalencias[k] || []), ...v])];
+      await store.set('aprendidos', estado.aprendidos); await store.set('equivalencias', estado.equivalencias);
+    }
     if (dados.vistos?.length) { await db.vistos.bulkPut(dados.vistos); for (const v of dados.vistos) (estado.vistos.get(v.pedido) || estado.vistos.set(v.pedido, new Set()).get(v.pedido)).add(v.code); }
     // marcas "Conferido" (backup novo): junta, sem apagar as que já existem
     let nc = 0;
     for (const c of dados.conferidos || []) if (!estado.conferidos.has(c.chave)) { estado.conferidos.set(c.chave, c); nc++; }
     if (nc) await db.conferidos.bulkPut((dados.conferidos || []).filter((c) => estado.conferidos.get(c.chave) === c));
     if (nc && estado.resultado) { marcarConferidos(); desenharResultado(); }
-    alert(`${n} conferência(s) restaurada(s)${dados.conferencias.length - n ? `; ${dados.conferencias.length - n} já existiam` : ''}${nc ? `; ${nc} marca(s) "Conferido"` : ''}.`);
+    alert(`${n} conferência(s) restaurada(s)${ni ? ` (com ${ni} imagem(ns) de laudo)` : ''}${dados.conferencias.length - n ? `; ${dados.conferencias.length - n} já existiam` : ''}${nc ? `; ${nc} marca(s) "Conferido"` : ''}.`);
     carregarHistorico();
   } catch (err) { alert('Não consegui restaurar: ' + err.message); }
 });
 carregarHistorico().catch((e) => console.error('histórico', e));
+// ---------- backup automático (feito pelo background.js ao fechar a conferência) ----------
+function mostrarUltimoBackup(u) {
+  const el = $('#ultimoBackup'); if (!el) return;
+  if (!u) { el.textContent = 'Ainda não foi feito nenhum.'; return; }
+  const q = new Date(u.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  el.textContent = u.ok ? `Último: ${q} (${u.nome.split('/').pop()}).` : `⚠ O último (${q}) falhou: ${u.erro}.`;
+  el.classList.toggle('erro', !u.ok);
+}
+chrome.storage.local.get('ultimoBackup').then((r) => mostrarUltimoBackup(r.ultimoBackup)).catch(() => {});
+chrome.storage.onChanged.addListener((m) => { if (m.ultimoBackup) mostrarUltimoBackup(m.ultimoBackup.newValue); });
+$('#btnBackupAgora')?.addEventListener('click', async (e) => {
+  const b = e.currentTarget; b.disabled = true; b.textContent = 'salvando…';
+  try { mostrarUltimoBackup(await chrome.runtime.sendMessage({ tipo: 'backupAgora' })); } catch (er) { alert('Backup falhou: ' + er.message); }
+  b.disabled = false; b.textContent = 'Salvar agora';
+});
 
 // ---------- exportação ----------
 $('#btnCsv').addEventListener('click', () => {

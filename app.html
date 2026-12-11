@@ -145,6 +145,7 @@
       </div>
     </div>
     <p class="ajuda">Cada conferência é salva sozinha neste computador. Marque <b>resolvido</b> quando a pendência já tiver sido acertada no faturamento.</p>
+    <p class="ajuda info-backup" id="infoBackup">💾 <b>Backup automático</b>: ao fechar a conferência, o Histórico é salvo em <b>Downloads › Conferencia de Laudos - backup</b> (ficam os 3 mais recentes). Se a extensão for apagada, é só usar <b>Restaurar</b> com o arquivo mais novo de lá. <span id="ultimoBackup"></span> <button class="btn mini fantasma" id="btnBackupAgora">Salvar agora</button></p>
     <div class="filtros" id="filtroHist">
       <div class="busca"><input type="search" placeholder="Buscar paciente, pedido, exame ou lote…" autocomplete="off"><button class="limpar" title="Limpar busca" hidden>×</button></div>
       <div class="periodo"><label>de <input type="date" id="histDe"></label><label>até <input type="date" id="histAte"></label></div>
@@ -210,6 +211,7 @@
 </div>
 
 <script src="lib/dexie.min.js"></script>
+<script src="lib/banco.js"></script>
 <script src="lib/imagem.js"></script>
 <script src="lib/catalogo.js"></script>
 <script src="lib/parser.js"></script>

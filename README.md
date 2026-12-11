@@ -28,3 +28,9 @@ nenhum dado de paciente sai da máquina. Este repositório só tem o código (ne
 - Para desligar: `atualizador\desinstalar-atualizacao.bat`.
 
 Detalhes de uso e das regras de conferência: [LEIA-ME.txt](LEIA-ME.txt).
+
+## Backup automático do histórico
+
+Ao fechar a conferência, o Histórico é salvo em `Downloads\Conferencia de Laudos - backup\` (os 3 mais recentes).
+Se a extensão for removida, carregue-a de novo e use **Histórico → Restaurar** com o arquivo mais novo.
+Os arquivos ficam só no computador (têm dados de pacientes) e nunca vão para o GitHub.
