@@ -2456,8 +2456,16 @@ $('#chkIA').addEventListener('change', async () => { store.set('usarIA', $('#chk
 window.__conf = { estado, carregarFechamentos, carregarProtocolo, conferir, mesclarFechamentos, lerProtocoloAtual, get verificarComIA() { return verificarComIA; }, get pedidosComIA() { return pedidosComIA; }, get localizarLaudo() { return localizarLaudo; }, get laudosGuardadosNoFechamento() { return laudosGuardadosNoFechamento; } };
 
 // ---------- aviso de versão nova (atualização automática pelo GitHub) ----------
+// compara "1.37.1" com "1.35.0" número a número (1 = a é mais nova)
+function cmpVersao(a, b) {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; }
+  return 0;
+}
 function avisoNovaVersao(versao) {
-  if (!versao || versao === chrome.runtime.getManifest().version || $('#avisoVersao')) return;
+  // aviso guardado de uma versão que já está rodando (ou mais velha): apaga e não mostra
+  if (versao && cmpVersao(versao, chrome.runtime.getManifest().version) <= 0) { chrome.storage.local.remove('novaVersao').catch(() => {}); return; }
+  if (!versao || $('#avisoVersao')) return;
   const el = document.createElement('div'); el.id = 'avisoVersao'; el.className = 'aviso-versao';
   el.innerHTML = `🔄 Versão nova da extensão baixada (<b>${esc(versao)}</b>). <button class="btn mini">Atualizar agora</button> <small>— recarrega a extensão; a conferência já fica salva no Histórico, mas o que estiver aberto na tela precisa ser carregado de novo. Se preferir, termine e atualize depois.</small>`;
   el.querySelector('button').onclick = () => chrome.runtime.sendMessage({ tipo: 'recarregarExtensao' });

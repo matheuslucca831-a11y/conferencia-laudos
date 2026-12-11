@@ -187,6 +187,12 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+AVISO DE VERSÃO ANTIGO NÃO FICA MAIS NA TELA (1.37.2)
+- A faixa azul "Versão nova da extensão baixada" podia continuar mostrando
+  uma versão que já estava instalada (ex.: "1.35.0" com a 1.37.1 rodando).
+  Agora o aviso só aparece se a versão baixada for MAIS NOVA que a que está
+  rodando; o aviso velho é apagado sozinho.
+
 ATUALIZADOR SEM JANELA (1.37.1)
 - O atualizador abria por um instante a janela preta do PowerShell
   ("gravando … bytes"). Agora roda escondido (atualizar-oculto.vbs) e sem a
