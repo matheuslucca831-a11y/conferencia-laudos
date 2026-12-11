@@ -18,7 +18,7 @@ nenhum dado de paciente sai da máquina. Este repositório só tem o código (ne
 ## Como a atualização automática funciona
 
 - A cada 15 minutos o Windows (Agendador de Tarefas) confere aqui no GitHub se há versão nova; se houver,
-  baixa e copia por cima da pasta da extensão. Não precisa de Git instalado.
+  baixa e copia por cima da pasta da extensão — escondido, sem abrir janela. Não precisa de Git instalado.
 - A extensão percebe a versão nova em até 5 minutos: se a conferência estiver fechada, ela se recarrega
   sozinha; se estiver aberta, mostra um aviso "Versão nova… Atualizar agora" (para não perder o que está
   na tela).

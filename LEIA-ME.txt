@@ -187,6 +187,14 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+ATUALIZADOR SEM JANELA (1.37.1)
+- O atualizador abria por um instante a janela preta do PowerShell
+  ("gravando … bytes"). Agora roda escondido (atualizar-oculto.vbs) e sem a
+  barra de download. Computadores que já tinham o atualizador se consertam
+  sozinhos na próxima busca (pode aparecer a janela uma última vez).
+- Se fecharem a janela no meio, não estraga nada: o manifest.json é copiado
+  por último, e a próxima busca (15 min) termina a atualização.
+
 LAUDOS GUARDADOS × FECHAMENTO NOVO, SOZINHO (1.37.0)
 - Os laudos que entram antes do faturamento deles (⏳ aguardando) ficam
   guardados no Histórico: exames, quantidade, pedido, nome e a imagem.

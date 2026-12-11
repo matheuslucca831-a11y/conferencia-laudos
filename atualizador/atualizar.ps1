@@ -1,11 +1,29 @@
 # Atualiza a extensao "Conferencia de Laudos x Fechamento" a partir do GitHub (repositorio publico).
-# Roda escondido pelo Agendador de Tarefas (veja instalar-atualizacao.bat). Nao precisa de Git instalado.
+# Roda escondido pelo Agendador de Tarefas a cada 15 min (via atualizar-oculto.vbs, sem abrir janela).
+# Nao precisa de Git instalado. Uso manual: powershell -ExecutionPolicy Bypass -File atualizar.ps1 [-Instalar]
+param([switch]$Instalar)
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # sem a barra "gravando ... bytes" (e o download fica bem mais rapido)
 $repo    = 'matheuslucca831-a11y/conferencia-laudos'
 $ramo    = 'main'
+$tarefa  = 'Conferencia de Laudos - atualizar'
 $destino = Split-Path -Parent $PSScriptRoot          # a pasta da extensao (o atualizador fica dentro dela)
+$vbs     = Join-Path $PSScriptRoot 'atualizar-oculto.vbs'
 $log     = Join-Path $env:TEMP 'conferencia-laudos-atualizacao.log'
 function Log($t) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $t" | Out-File -Append -Encoding utf8 $log }
+
+# tarefa agendada: cria (com -Instalar) ou conserta a antiga, que abria a janela preta do PowerShell
+try {
+  $t = Get-ScheduledTask -TaskName $tarefa -ErrorAction SilentlyContinue
+  if ($Instalar -or ($t -and $t.Actions[0].Execute -notmatch 'wscript')) {
+    $acao = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + $vbs + '"')
+    $gat  = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 3650)
+    $conf = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries
+    Register-ScheduledTask -TaskName $tarefa -Action $acao -Trigger $gat -Settings $conf -Force | Out-Null
+    Log 'tarefa agendada registrada (oculta, a cada 15 min)'
+  }
+} catch { Log "erro ao registrar a tarefa: $($_.Exception.Message)" }
+
 try {
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   $local  = (Get-Content (Join-Path $destino 'manifest.json') -Raw | ConvertFrom-Json).version
