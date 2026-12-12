@@ -187,6 +187,21 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+IA SUGERE O Nº DO PEDIDO MESMO SEM FECHAMENTO (1.41.0)
+- Carregando só os laudos (sem o fechamento), ao terminar a leitura a IA local
+  relê o nº do pedido dos laudos em dúvida (não lido, pedaço lido, ou que não
+  começa como os outros pedidos do lote).
+- O número lido NUNCA troca sozinho: vira sugestão na Revisão da leitura.
+  Só conta se a IA ler o mesmo número em pelo menos 2 das 3 tentativas e ele
+  começar como os outros pedidos do lote ("família").
+    💡🤖 será X?  (destacado) — a família e a IA chegaram no mesmo número
+    🤖 será X?    — só a IA leu (a família não tinha como sugerir)
+    💡 será X?    — só a família (a IA não conseguiu ler)
+    🤖 ou Y?      — a IA leu um número diferente do da família: confira
+- Lote 891311 (mal escaneado), só os laudos: 4 sugestões, as 4 certas
+  (2 confirmadas pelas duas, 1 que só a IA achou, 1 só pela família).
+- Com o fechamento carregado nada muda: lá a conferência já decide.
+
 MODELO ESPECIALISTA DE DÍGITOS (1.40.0)
 - Uma segunda IA local, pequena (1,4 MB, vai dentro da extensão — não baixa
   nada), que só lê dígitos, ponto, traço e barra. Treinada só com linhas

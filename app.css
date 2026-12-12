@@ -430,3 +430,5 @@ body.com-modal { overflow: hidden; }
 
 .info-backup { margin-top: -4px; }
 .info-backup .erro, #ultimoBackup.erro { color: #b4006e; font-weight: 600; }
+
+.sug-ped.forte { border-color: #0072b2; background: #e6f1f8; font-weight: 600; }

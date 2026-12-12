@@ -338,6 +338,8 @@ async function carregarProtocolo(files) {
   lerProtocoloAtual();
   estado.lendo = false;
   await segurarAba(false);
+  // sem fechamento: a IA relê o nº do pedido dos laudos em dúvida (só vira SUGESTÃO na Revisão da leitura)
+  if (!estado.fechamento) await pedidosIASemFechamento().catch((e) => console.warn('pedidos sem fechamento', e));
   const nL = estado.protocolo?.laudos.length || 0, nMud = estado.resultado ? estado.resultado.resultados.filter((x) => x.mudouNoFinal).length : 0;
   avisarFim(`Protocolo lido: ${nL} laudo(s)${estado.resultado ? ', conferência pronta' : ' — carregue o fechamento para conferir'}.${nMud ? ` ${nMud} laudo(s) mudaram na conferência final (marcados com ↻).` : ''}`);
 }
@@ -439,7 +441,7 @@ function manterDoUsuario(velho, novo) {
   }
   for (const v of velho.laudos.filter((l) => !l.manual && (l.relido || l.pedidoIA || l.iaPedidoLido || l.iaNomeLido || l.pedidoQuase || l.pedidoNoPapel))) {
     const alvo = casarLaudo(v, novo); if (!alvo || alvo.manual) continue;
-    for (const c of ['pedido', 'pedidoOcr', 'pedidoReleitura', 'relido', 'nome', 'data', 'semCabecalho', 'pedidoIlegivel', 'pedidoIA', 'pedidoRestrito', 'iaPedidoLido', 'nomeOcr', 'nomeIA', 'iaNomeLido', 'pedidoQuase', 'pedidoNoPapel']) if (v[c] !== undefined) alvo[c] = v[c];
+    for (const c of ['pedido', 'pedidoOcr', 'pedidoReleitura', 'relido', 'nome', 'data', 'semCabecalho', 'pedidoIlegivel', 'pedidoIA', 'pedidoRestrito', 'iaPedidoLido', 'iaPedidoSF', 'nomeOcr', 'nomeIA', 'iaNomeLido', 'pedidoQuase', 'pedidoNoPapel']) if (v[c] !== undefined) alvo[c] = v[c];
     if (v.iaPedidoComp) Object.defineProperty(alvo, 'iaPedidoComp', { value: v.iaPedidoComp, writable: true, configurable: true, enumerable: false });
     if (v.iaPedidoCompEsp) Object.defineProperty(alvo, 'iaPedidoCompEsp', { value: v.iaPedidoCompEsp, writable: true, configurable: true, enumerable: false });
   }
@@ -592,7 +594,7 @@ function desenharRevisao() {
   atualizarContador();
   $('#avisosProtocolo').innerHTML = [...new Set(p.avisos)].map((a) => `<div class="aviso">${esc(a)}</div>`).join('');
   const F = FRev;
-  const sugPed = C.sugestoesPedido(p.laudos);
+  const sugPed = sugestoesPedidoTodas(p.laudos);
   const sts = p.laudos.map((l) => (sugPed.has(l) && statusLaudo(l) !== 'duvida' ? 'duvida' : statusLaudo(l)));
   F.contar({ duvida: sts.filter((s) => s === 'duvida').length, corrigido: sts.filter((s) => s === 'corrigido').length, pendente: sts.filter((s) => s !== 'ok').length, todos: sts.length });
   F.opcoesLote(p.laudos.map((l) => l.lote));
@@ -607,7 +609,7 @@ function desenharRevisao() {
     return `<div class="laudo" data-l="${li}">
       <div class="laudo-cab">
         <span class="seq">#${esc(l.seq || '?')}</span>
-        <span class="ped-cel"><input class="campo cod ${/^\d{10}$/.test(l.pedido) ? (sugPed.has(l) ? 'suspeito' : '') : 'invalido'}" data-campo="pedido" value="${esc(l.pedido)}" placeholder="Pedido" title="Pedido">${sugPed.has(l) ? `<button class="btn mini sug-ped" data-acao="usarPedido" data-ped="${sugPed.get(l).sugestao}" title="${esc(sugPed.get(l).motivo)}">💡 será ${sugPed.get(l).sugestao}?</button>` : ''}</span>
+        <span class="ped-cel"><input class="campo cod ${/^\d{10}$/.test(l.pedido) ? (sugPed.has(l) ? 'suspeito' : '') : 'invalido'}" data-campo="pedido" value="${esc(l.pedido)}" placeholder="Pedido" title="Pedido">${sugPed.has(l) ? (() => { const sg = sugPed.get(l); return `<button class="btn mini sug-ped${sg.ia === 'confirma' ? ' forte' : ''}" data-acao="usarPedido" data-ped="${sg.sugestao}" title="${esc(sg.motivo)}">${sg.ia === 'confirma' ? '💡🤖' : sg.ia === 'lido' ? '🤖' : '💡'} será ${sg.sugestao}?</button>${sg.alternativa ? `<button class="btn mini sug-ped" data-acao="usarPedido" data-ped="${sg.alternativa}" title="A IA local releu o cabeçalho e leu este número (diferente da sugestão pela família). Confira no papel.">🤖 ou ${sg.alternativa}?</button>` : ''}`; })() : ''}</span>
         <input class="campo" data-campo="nome" value="${esc(l.nome)}" placeholder="Nome do paciente">
         <span class="tag ${st}">${{ ok: 'ok', corrigido: 'corrigido', duvida: 'dúvida' }[st]} · ${l.itens.length} exames${l.lote ? ` · lote ${esc(l.lote)}` : ''}</span>
         ${estado.paginasImg[l.pagina] ? `<button class="btn mini fantasma" data-papel-laudo="${li}" title="Ver este laudo no papel">🔍 papel</button>` : ''}
@@ -771,6 +773,77 @@ function codigosConhecidos() {
   const s = new Set(Object.keys(window.CATALOGO_BASE || {}).filter((c) => /^\d{10}$/.test(c)));
   for (const p of Object.values(estado.fechamento?.pedidos || {})) for (const it of p.itens || []) if (/^\d{10}$/.test(it.code)) s.add(it.code);
   return [...s];
+}
+
+/** prefixos de 4 dígitos que 2 ou mais pedidos do mesmo lote têm ("família" do lote) */
+function familiasDoLote(laudos) {
+  const cont = new Map();
+  for (const l of laudos) if (/^\d{10}$/.test(l.pedido || '')) { const k = (l.lote || '') + '|' + l.pedido.slice(0, 4); cont.set(k, (cont.get(k) || 0) + 1); }
+  const fams = new Map();
+  for (const [k, n] of cont) if (n >= 2) { const [lote, pref] = k.split('|'); (fams.get(lote) || fams.set(lote, new Set()).get(lote)).add(pref); }
+  return fams;
+}
+
+/** SEM FECHAMENTO: a IA local relê o nº do pedido dos laudos em dúvida. O número lido NUNCA troca sozinho:
+ *  vira sugestão na Revisão da leitura (junto com a da "família"). Conta se ela ler o MESMO número em pelo
+ *  menos 2 das 3 tentativas e ele começar como os outros pedidos do lote. Quando o fechamento chegar, a
+ *  conferência confirma (ou não). */
+async function pedidosIASemFechamento() {
+  const p = estado.protocolo;
+  if (!p || estado.fechamento || !ia.pronta || !$('#chkIA').checked) return false;
+  const fam = C.sugestoesPedido(p.laudos), fams = familiasDoLote(p.laudos);
+  const daFamilia = (l, c) => !!fams.get(l.lote || '')?.has(c.slice(0, 4));
+  const alvo = p.laudos.filter((l) => !l.manual && !l.iaPedidoSF && estado.paginasImg[l.pagina]?.jpeg && (
+    fam.has(l) || l.pedidoIlegivel || !/^\d{10}$/.test(l.pedido || '') || (fams.get(l.lote || '')?.size && !daFamilia(l, l.pedido))));
+  if (!alvo.length) return false;
+  const usados = new Set(p.laudos.map((l) => l.pedido).filter((x) => /^\d{10}$/.test(x || '')));
+  let n = 0;
+  estado.relendo = true;
+  try {
+    const porPag = new Map(); for (const l of alvo) (porPag.get(l.pagina) || porPag.set(l.pagina, []).get(l.pagina)).push(l);
+    for (const [id, lista] of porPag) {
+      const pg = estado.paginasImg[id], L = pg.linhas || [];
+      const hs = L.map((l) => l.y1 - l.y0).sort((a, b) => a - b), hm = hs[Math.floor(hs.length / 2)] || 0.012;
+      const trechos = [], donos = [];
+      for (const l of lista) {
+        const loc = localizarLaudo(pg, l); if (!loc) continue;
+        const cab = loc.marcas.find((m) => m.tipo === 'cab') || L.filter((x) => x.y1 <= loc.y0 + hm * 0.5 && x.y0 >= loc.y0 - hm * 2.5).pop();
+        if (!cab) continue;
+        trechos.push({ y0: cab.y0, y1: cab.y1, x0: 0.02, x1: Math.min(0.5, (cab.x0 || 0.05) + 0.33) }); donos.push(l);
+      }
+      if (!trechos.length) continue;
+      const res = await pedirIA({ tipo: 'lerTrechos', blob: pg.jpeg, trechos, hm, rotulo: '🤖 IA relendo o nº do pedido: ' + donos.map((l) => l.nome || '?').join(', ') }, [], (m) => { progresso(m.frac, m.rotulo); tituloProgresso(m.frac); });
+      res.textos.forEach((lidos, k) => {
+        const l = donos[k], cont = new Map();
+        for (const t of lidos) {
+          const d = String(t || '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/(\d)[\s.]+(?=\d)/g, '$1'), nessa = new Set();
+          for (const mm of d.matchAll(/\d{10,}/g)) for (let i = 0; i + 10 <= mm[0].length; i++) nessa.add(mm[0].slice(i, i + 10));
+          for (const c of nessa) cont.set(c, (cont.get(c) || 0) + 1);
+        }
+        const bons = [...cont].filter(([c, v]) => v >= 2 && daFamilia(l, c) && (c === l.pedido || !usados.has(c)));
+        l.iaPedidoSF = bons.length === 1 ? { lido: bons[0][0], vezes: bons[0][1], de: lidos.length } : { lido: '' };
+        if (l.iaPedidoSF.lido && l.iaPedidoSF.lido !== l.pedido) n++;
+      });
+    }
+  } finally { estado.relendo = false; progresso(null); tituloProgresso(null); }
+  estado.iaSugPedidos = n;
+  if (estado.protocolo) desenharRevisao();
+  return n > 0;
+}
+
+/** sugestões de nº de pedido na Revisão da leitura: a da "família" do lote + a releitura da IA (sem fechamento) */
+function sugestoesPedidoTodas(laudos) {
+  const fam = C.sugestoesPedido(laudos), out = new Map();
+  const usados = new Set(laudos.map((l) => l.pedido).filter(Boolean));
+  for (const l of laudos) {
+    const f = fam.get(l), sf = l.iaPedidoSF;
+    const a = sf?.lido && sf.lido !== l.pedido && !usados.has(sf.lido) ? sf : null;
+    const igualOcr = sf?.lido && sf.lido === l.pedido;
+    if (f && a && f.sugestao === a.lido) out.set(l, { sugestao: f.sugestao, ia: 'confirma', motivo: `${f.motivo} 🤖 A IA local releu o cabeçalho e leu este mesmo número (${a.vezes} de ${a.de} leituras).` });
+    else if (f) out.set(l, { ...f, ia: a ? 'outro' : '', alternativa: a?.lido, motivo: f.motivo + (a ? ` ⚠ A IA local leu outro número: ${a.lido}.` : igualOcr ? ` ⚠ A IA local leu o mesmo que o OCR (${l.pedido}).` : '') });
+    else if (a) out.set(l, { sugestao: a.lido, ia: 'lido', motivo: `A IA local releu o cabeçalho e leu ${a.lido} (${a.vezes} de ${a.de} leituras), que começa como os outros pedidos deste lote; o OCR tinha lido "${l.pedido || '—'}". Confira no papel.` });
+  }
+  return out;
 }
 
 async function pedidosComIA() {
