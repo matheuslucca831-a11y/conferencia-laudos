@@ -440,3 +440,10 @@ body.com-modal { overflow: hidden; }
 .dlg-exames .dlg-sub { margin: 14px 0 6px; }
 .dlg-exames .dlg-vazio { padding: 16px; color: var(--suave); }
 .dlg-exames img { border: 1px solid var(--linha); border-radius: 6px; }
+
+/* exame de outro faturamento (mês anterior / seguinte) — roxo-rosado (Okabe-Ito), distinto do verde e do laranja */
+.outro-mes { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--suave); }
+.outro-mes .btn.mini { padding: 1px 7px; }
+.outro-mes.marcado { color: #7a2e5c; background: #f6e3ee; border: 1px solid #cc79a7; border-radius: 999px; padding: 1px 4px 1px 8px; font-weight: 600; }
+.outro-mes .x { border: 0; background: none; cursor: pointer; color: #7a2e5c; font-size: 12px; }
+.tag.outromes { background: #f6e3ee; color: #7a2e5c; border: 1px solid #cc79a7; }

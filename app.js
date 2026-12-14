@@ -18,6 +18,7 @@ const store = {
 };
 
 // ---------- estado ----------
+const revisaoDom = { gen: 0, mapas: new Map(), desenhando: false };   // ver laudoDaTela()
 const estado = {
   fechamentos: [],           // [{arquivo, dados}]
   fechamento: null,          // mesclado
@@ -445,6 +446,20 @@ function manterDoUsuario(velho, novo) {
     if (v.iaPedidoComp) Object.defineProperty(alvo, 'iaPedidoComp', { value: v.iaPedidoComp, writable: true, configurable: true, enumerable: false });
     if (v.iaPedidoCompEsp) Object.defineProperty(alvo, 'iaPedidoCompEsp', { value: v.iaPedidoCompEsp, writable: true, configurable: true, enumerable: false });
   }
+  // edições feitas na Revisão (quantidade, código, tirar/pôr exame, pedido/nome/data): passam para o laudo
+  // relido, exame por exame — os exames novos que a releitura trouxer (folha seguinte) continuam
+  for (const v of velho.laudos.filter((l) => !l.manual && l.editadoRevisao)) {
+    const alvo = casarLaudo(v, novo); if (!alvo || alvo.manual) continue;
+    Object.assign(alvo, v.camposEditados || {}, { editadoRevisao: true, idOrig: v.idOrig, camposEditados: v.camposEditados, removidos: v.removidos, pedidoSugerido: v.pedidoSugerido || alvo.pedidoSugerido });
+    const usados = new Set();
+    for (const it of v.itens.filter((i) => i.editado || i.qtdEditada)) {
+      if (it.adicionado) { if (!alvo.itens.some((x) => x.code === it.code)) alvo.itens.push({ ...it }); continue; }
+      const k = it.codeOcr ?? it.code;
+      const t = alvo.itens.find((x) => !usados.has(x) && (x.codeOcr ?? x.code) === k);
+      if (t) { usados.add(t); Object.assign(t, { code: it.code, desc: it.desc, qtd: it.qtd, qtdEditada: it.qtdEditada, status: it.status, editado: true, codeOcr: k, motivo: it.motivo, opcoes: it.opcoes, dica: it.dica }); }
+    }
+    if (v.removidos?.length) { const rm = new Set(v.removidos); alvo.itens = alvo.itens.filter((x) => !rm.has(x.codeOcr ?? x.code) || x.adicionado); }
+  }
   for (const ig of estado.ignorados || []) { const alvo = casarLaudo(ig, novo); if (alvo && !alvo.manual) novo.laudos.splice(novo.laudos.indexOf(alvo), 1); }
 }
 function lerProtocoloAtual() {
@@ -601,12 +616,14 @@ function desenharRevisao() {
   const passaChip = (st) => F.chip === 'todos' || (F.chip === 'pendente' ? st !== 'ok' : st === F.chip);
   const itemBate = (it) => F.q && casaBusca(F.q, [it.code, C.fmtCod(it.code), it.desc]);
   let mostrados = 0;
+  const genRev = ++revisaoDom.gen; revisaoDom.mapas.set(genRev, p.laudos.slice());
+  for (const g of revisaoDom.mapas.keys()) if (g < genRev - 4) revisaoDom.mapas.delete(g);
   const html = p.laudos.map((l, li) => {
     const st = sts[li];
     if (!passaChip(st) || !F.passaLote(l.lote)) return '';
     if (!casaBusca(F.q, [l.nome, l.pedido, l.data, l.lote, ...l.itens.flatMap((i) => [i.code, C.fmtCod(i.code), i.desc])])) return '';
     mostrados++;
-    return `<div class="laudo" data-l="${li}">
+    return `<div class="laudo" data-l="${li}" data-gen="${genRev}">
       <div class="laudo-cab">
         <span class="seq">#${esc(l.seq || '?')}</span>
         <span class="ped-cel"><input class="campo cod ${/^\d{10}$/.test(l.pedido) ? (sugPed.has(l) ? 'suspeito' : '') : 'invalido'}" data-campo="pedido" value="${esc(l.pedido)}" placeholder="Pedido" title="Pedido">${sugPed.has(l) ? (() => { const sg = sugPed.get(l); return `<button class="btn mini sug-ped${sg.ia === 'confirma' ? ' forte' : ''}" data-acao="usarPedido" data-ped="${sg.sugestao}" title="${esc(sg.motivo)}">${sg.ia === 'confirma' ? '💡🤖' : sg.ia === 'lido' ? '🤖' : '💡'} será ${sg.sugestao}?</button>${sg.alternativa ? `<button class="btn mini sug-ped" data-acao="usarPedido" data-ped="${sg.alternativa}" title="A IA local releu o cabeçalho e leu este número (diferente da sugestão pela família). Confira no papel.">🤖 ou ${sg.alternativa}?</button>` : ''}`; })() : ''}</span>
@@ -626,18 +643,50 @@ function desenharRevisao() {
     </div>`;
   }).join('');
   F.mostrando(mostrados, p.laudos.length);
+  revisaoDom.desenhando = true;
+  try {
   $('#listaLaudos').innerHTML = html || `<div class="vazio">${F.q ? 'Nada encontrado para essa busca.' : F.chip === 'duvida' ? 'Nenhum laudo com dúvida. 👍' : 'Nenhum laudo neste filtro.'}</div>`;
+  } finally { revisaoDom.desenhando = false; }
 }
 
+// ---------- Revisão: a edição vai SEMPRE para o laudo/exame que estava na tela ----------
+// A lista é redesenhada durante a leitura (folha a folha) e quando a IA termina. O Chrome dispara o "change"
+// do campo que você estava digitando NO MEIO do redesenho, quando o protocolo já foi relido — o índice antigo
+// apontaria para OUTRO paciente. Por isso cada desenho guarda os objetos, e a edição acha o laudo certo.
+function laudoDaTela(el) {
+  const d = el.closest('.laudo'); if (!d) return null;
+  const orig = revisaoDom.mapas.get(+d.dataset.gen)?.[+d.dataset.l];
+  if (!orig) return null;
+  if (estado.protocolo.laudos.includes(orig)) return { l: orig, orig };
+  const novo = casarLaudo(orig, estado.protocolo);
+  return novo ? { l: novo, orig } : null;
+}
+function itemDaTela(ref, el) {
+  const d = el.closest('.item'); if (!d) return null;
+  const it = ref.orig.itens[+d.dataset.i]; if (!it) return null;
+  if (ref.l === ref.orig) return it;
+  const k = it.codeOcr ?? it.code;
+  return ref.l.itens.find((x) => (x.codeOcr ?? x.code) === k) || null;
+}
+/** marca o laudo como editado na Revisão: a edição sobrevive se a folha for relida (leitura folha a folha, IA) */
+function marcarEdicaoRev(l) {
+  if (!l.idOrig) {
+    const mesma = estado.protocolo.laudos.filter((o) => o.pagina === l.pagina);
+    l.idOrig = { pedido: l.pedidoOcr || l.pedido || '', nome: l.nomeOcr || l.nome || '', n: mesma.length, k: mesma.indexOf(l) };
+  }
+  l.editadoRevisao = true;
+}
 $('#listaLaudos').addEventListener('change', (ev) => {
   const inp = ev.target.closest('input.campo'); if (!inp) return;
-  const l = estado.protocolo.laudos[+inp.closest('.laudo').dataset.l];
+  const ref = laudoDaTela(inp); if (!ref) return;
+  const l = ref.l; marcarEdicaoRev(l);
   const campo = inp.dataset.campo;
   if (campo === 'qtd') {
-    const it = l.itens[+inp.closest('.item').dataset.i], q = +inp.value.replace(/\D/g, '');
-    if (q >= 1 && q <= 9) { it.qtd = q; it.qtdEditada = true; it.editado = true; }
+    const it = itemDaTela(ref, inp), q = +inp.value.replace(/\D/g, '');
+    if (it && q >= 1 && q <= 9) { it.codeOcr ??= it.code; it.qtd = q; it.qtdEditada = true; it.editado = true; }
   } else if (campo === 'code') {
-    const it = l.itens[+inp.closest('.item').dataset.i];
+    const it = itemDaTela(ref, inp); if (!it) return;
+    it.codeOcr ??= it.code;
     const dig = inp.value.replace(/\D/g, '');
     it.code = dig; it.status = C.codigoValido(dig) ? 'ok' : 'duvida'; it.editado = true;
     it.motivo = it.status === 'ok' ? '' : 'Dígito verificador inválido';
@@ -647,17 +696,20 @@ $('#listaLaudos').addEventListener('change', (ev) => {
     l[campo] = inp.value.trim().toUpperCase();
     if (campo === 'pedido') l.pedido = l.pedido.replace(/\D/g, '');
     l.semCabecalho = false;
+    (l.camposEditados ||= {})[campo] = l[campo];
   }
-  desenharRevisao(); desenharResumoProtocolo();
-  if (estado.resultado) conferir();
+  const depois = () => { desenharRevisao(); desenharResumoProtocolo(); if (estado.resultado) conferir(); };
+  if (revisaoDom.desenhando) setTimeout(depois, 0); else depois();
 });
 $('#listaLaudos').addEventListener('click', (ev) => {
   const b = ev.target.closest('button[data-acao]'); if (!b) return;
-  const l = estado.protocolo.laudos[+b.closest('.laudo').dataset.l];
-  if (b.dataset.acao === 'remover') l.itens.splice(+b.closest('.item').dataset.i, 1);
-  if (b.dataset.acao === 'usarPedido') { if (l.pedido && !l.pedidoOcr) l.pedidoOcr = l.pedido; l.pedido = b.dataset.ped; l.pedidoIlegivel = false; l.semCabecalho = false; l.pedidoSugerido = true; }
+  const ref = laudoDaTela(b); if (!ref) return;
+  const l = ref.l; marcarEdicaoRev(l);
+  if (b.dataset.acao === 'remover') { const it = itemDaTela(ref, b); if (it) { (l.removidos ||= []).push(it.codeOcr ?? it.code); l.itens.splice(l.itens.indexOf(it), 1); } }
+  if (b.dataset.acao === 'usarPedido') { if (l.pedido && !l.pedidoOcr) l.pedidoOcr = l.pedido; l.pedido = b.dataset.ped; l.pedidoIlegivel = false; l.semCabecalho = false; l.pedidoSugerido = true; (l.camposEditados ||= {}).pedido = l.pedido; }
   if (b.dataset.acao === 'usar') {
-    const it = l.itens[+b.closest('.item').dataset.i], dig = b.dataset.cod;
+    const it = itemDaTela(ref, b), dig = b.dataset.cod; if (!it) return;
+    it.codeOcr ??= it.code;
     Object.assign(it, { code: dig, status: 'ok', editado: true, motivo: '', opcoes: undefined, dica: undefined });
     const nomes = catalogoAtual().mapa.get(dig); if (nomes) it.desc = [...nomes][0];
   }
@@ -665,7 +717,7 @@ $('#listaLaudos').addEventListener('click', (ev) => {
     const cod = prompt('Código do exame (ex.: 02.02.01.047-3):'); if (!cod) return;
     const dig = cod.replace(/\D/g, '');
     const nomes = catalogoAtual().mapa.get(dig);
-    l.itens.push({ code: dig, desc: nomes ? [...nomes][0] : '', status: C.codigoValido(dig) ? 'ok' : 'duvida', editado: true });
+    l.itens.push({ code: dig, desc: nomes ? [...nomes][0] : '', status: C.codigoValido(dig) ? 'ok' : 'duvida', editado: true, adicionado: true });
   }
   desenharRevisao(); desenharResumoProtocolo();
   if (estado.resultado) conferir();
@@ -1192,6 +1244,7 @@ function desenharListaResultado() {
   const at = r.resultados.filter((x) => !x.jaConferido);
   F.contar({ suspeito: at.filter((x) => x.situacao === 'suspeito').length, todos: r.resultados.length, pendencias: at.filter(pend).length, incompleto: at.filter((x) => x.situacao === 'incompleto').length,
     ausente: at.filter((x) => x.situacao === 'ausente' && !x.aguardandoFat).length, aguardando: at.filter((x) => x.aguardandoFat).length, amais: at.filter(temAMais).length, completo: r.resultados.filter((x) => x.situacao === 'completo').length, conferidos: r.resultados.length - at.length, cabecalho: at.filter((x) => cab.get(x).length).length, manual: r.resultados.filter((x) => x.laudo.manual).length, mesant: r.resultados.filter((x) => mesAnterior(x)).length });
+  F.contar({ outromes: r.resultados.filter((x) => x.jaConferido?.outroMes).length });
   const chipAnt = $('#filtroRes .chip[data-v="mesant"]'); if (chipAnt) chipAnt.hidden = !estado.fechamento?.anteriores?.length;
   // opções de exame: os que aparecem nos laudos e nos faturados sem laudo, com quantos estão pendentes
   const ex = new Map();
@@ -1206,7 +1259,8 @@ function desenharListaResultado() {
   const passa = (x) => {
     if (!F.passaLote(x.laudo.lote)) return false;
     if (F.chip === 'conferidos' && !x.jaConferido) return false;
-    if (x.jaConferido && !['conferidos', 'todos', 'completo', 'manual'].includes(F.chip)) return false; // já conferido: fora das pendências
+    if (F.chip === 'outromes' && !x.jaConferido?.outroMes) return false;
+    if (x.jaConferido && !['conferidos', 'todos', 'completo', 'manual', 'outromes'].includes(F.chip)) return false; // já conferido: fora das pendências
     if (F.chip === 'pendencias' && !pend(x)) return false;
     if (F.chip === 'amais' && !temAMais(x)) return false;
     if (F.chip === 'mesant' && !mesAnterior(x)) return false;
@@ -1278,7 +1332,7 @@ function desenharListaResultado() {
       <span class="acoes-res">${estado.paginasImg[l.pagina] ? `<button class="btn mini fantasma" data-papel="${idx}" title="Ver este laudo no papel e o que foi faturado">🔍 Ver no papel</button>` : ''}
       ${x.mesmoPedido?.length ? `<button class="btn mini" data-comparar="${idx}" title="Abrir este laudo e o outro ligado ao mesmo pedido lado a lado">🔍 Comparar os dois</button>` : ''}
       <button class="btn mini fantasma" data-editar="${idx}" title="Corrigir pedido, nome, lote, exames ou pôr uma observação">✏️ Corrigir</button>
-      <label class="chk-conf${x.jaConferido ? ' feito' : ''}" title="Marque quando já tiver conferido este paciente. Ele some da lista e dos avisos — inclusive quando você carregar este scan de novo outro dia."><input type="checkbox" data-conferido="${idx}" ${x.jaConferido ? 'checked' : ''}> ${x.jaConferido ? `Conferido em ${new Date(x.jaConferido.conferidoEm).toLocaleDateString('pt-BR')}` : 'Conferido'}</label></span></div>${obs}${editando ? htmlEditor(x, idx) : corpo}</div>`;
+      <label class="chk-conf${x.jaConferido ? ' feito' : ''}" title="Marque quando já tiver conferido este paciente. Ele some da lista e dos avisos — inclusive quando você carregar este scan de novo outro dia."><input type="checkbox" data-conferido="${idx}" ${x.jaConferido ? 'checked' : ''}> ${x.jaConferido ? `Conferido em ${new Date(x.jaConferido.conferidoEm).toLocaleDateString('pt-BR')}` : 'Conferido'}</label>${htmlOutroMes(x, idx)}</span></div>${obs}${editando ? htmlEditor(x, idx) : corpo}</div>`;
   }).join('') || `<div class="vazio">${F.q || F.exame ? 'Nada encontrado para essa busca.' : F.chip === 'pendencias' ? 'Nenhuma pendência: todos os laudos estão completos no fechamento. 👍' : F.chip === 'conferidos' ? 'Nenhum laudo marcado como conferido.' : 'Nenhum laudo neste filtro.'}</div>`;
   // o editor aberto guarda DE QUAL laudo ele é e como estava ao abrir (para saber se algo foi mudado)
   const edNovo = $('#listaResultado .editor');
@@ -1900,6 +1954,41 @@ async function guardarVistos() {
 const chaveConf = (l) => (/^\d{10}$/.test(l.pedido || '') ? 'P' + l.pedido : 'N' + C.norm(l.nome || '')) + '|' + (l.data || '');
 estado.conferidos = new Map();
 const conferidosProntos = db.conferidos.toArray().then((ls) => { for (const c of ls) estado.conferidos.set(c.chave, c); }).catch(() => {});
+// ---------- "Exame de outro faturamento": o laudo é do mês anterior ou do seguinte ----------
+const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+/** os meses vizinhos do faturamento carregado: { anterior: {k: 202610, rotulo: 'Outubro/2026'}, seguinte: {...} } */
+function mesesVizinhos() {
+  const k = C.chaveCompetencia(estado.fechamento?.competencia); if (!k) return null;
+  const m = (k % 100) - 1, a = Math.floor(k / 100);
+  const mk = (ano, mes) => { const aa = ano + Math.floor(mes / 12), mm = ((mes % 12) + 12) % 12; return { k: aa * 100 + mm + 1, rotulo: `${NOMES_MES[mm]}/${aa}` }; };
+  return { anterior: mk(a, m - 1), seguinte: mk(a, m + 1) };
+}
+function htmlOutroMes(x, idx) {
+  const reg = x.jaConferido;
+  if (reg?.outroMes) return ` <span class="outro-mes marcado" title="${reg.outroMesTipo === 'seguinte' ? 'Vai para o faturamento seguinte: fica guardado e é conferido sozinho quando esse fechamento for carregado' : 'É do faturamento anterior: fora das pendências e dos completos'}">📅 faturamento de ${esc(reg.outroMes)} <button class="x" data-outromes="${idx}" data-tipo="" title="Desfazer">✕</button></span>`;
+  if (x.situacao === 'completo' && !x.extras?.length) return '';
+  const v = mesesVizinhos(); if (!v) return '';
+  return ` <span class="outro-mes" title="Exame de outro faturamento: marque o mês. O laudo sai das pendências e fica separado (não entra em Completos).">📅 outro faturamento: <button class="btn mini fantasma" data-outromes="${idx}" data-tipo="anterior">${v.anterior.rotulo}</button><button class="btn mini fantasma" data-outromes="${idx}" data-tipo="seguinte">${v.seguinte.rotulo}</button></span>`;
+}
+async function marcarOutroMes(x, tipo) {
+  const chave = chaveConf(x.laudo), v = mesesVizinhos();
+  let reg = estado.conferidos.get(chave);
+  if (tipo && v) {
+    const m = v[tipo];
+    if (!reg) reg = { chave, pedido: x.laudo.pedido || '', nome: x.laudo.nome || '', data: x.laudo.data || '', lote: x.laudo.lote || '', situacao: x.situacao, conferidoEm: Date.now(), porOutroMes: true };
+    Object.assign(reg, { outroMes: m.rotulo, outroMesK: m.k, outroMesTipo: tipo });
+    estado.conferidos.set(chave, reg); x.jaConferido = reg;
+    try { await db.conferidos.put(reg); } catch (e) { console.warn(e); }
+  } else if (reg) {
+    if (reg.porOutroMes) { estado.conferidos.delete(chave); x.jaConferido = null; try { await db.conferidos.delete(chave); } catch (e) { console.warn(e); } }
+    else { delete reg.outroMes; delete reg.outroMesK; delete reg.outroMesTipo; try { await db.conferidos.put(reg); } catch (e) { console.warn(e); } }
+  }
+  desenharResultado(); agendarSalvarHistorico();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-outromes]'); if (!b) return;
+  const x = estado.resultado?.resultados[+b.dataset.outromes]; if (x) marcarOutroMes(x, b.dataset.tipo || null);
+});
 function marcarConferidos() {
   for (const x of estado.resultado?.resultados || []) x.jaConferido = estado.conferidos.get(chaveConf(x.laudo)) || null;
 }
@@ -1977,12 +2066,13 @@ async function salvarHistorico() {
         extras: (x.extras || []).map((e) => ({ code: e.code, desc: e.desc, valor: e.valor || '' })),
         alerta: x.alerta ? { tipo: x.alerta.tipo, motivo: x.alerta.motivo } : null,
         nomeSituacao: nomes.get(l) || '',
-        resolvido: ant?.resolvido || 0, resolvidoEm: ant?.resolvidoEm || null, nota: l.obs != null ? l.obs : ant?.nota || '',
+        resolvido: x.jaConferido?.outroMesTipo === 'anterior' ? 1 : ant?.outroMesTipo === 'anterior' ? 0 : ant?.resolvido || 0, resolvidoEm: x.jaConferido?.outroMesTipo === 'anterior' ? (ant?.resolvidoEm || Date.now()) : ant?.outroMesTipo === 'anterior' ? null : ant?.resolvidoEm || null, nota: l.obs != null ? l.obs : ant?.nota || '',
+        outroMes: x.jaConferido?.outroMes || '', outroMesTipo: x.jaConferido?.outroMesTipo || '',
         uid: l.uid || '', corrigido: l.manual ? 1 : 0, exames: l.itens.map((i) => i.code).filter(Boolean),
         // os exames do laudo como estão no papel (ordem, quantidade) e se estão no fechamento — para conferir depois
         itens: l.itens.filter((i) => i.code).map((i) => ({ code: i.code, desc: i.desc || '', qtd: i.qtd || 1, fat: x.presentes?.some((p) => p.code === i.code && p.fat) ? 1 : 0 })),
         temRecorte: estado.paginasImg[l.pagina]?.jpeg && (x.situacao !== 'completo' || x.extras?.length) ? 1 : 0,
-        aguardando: x.aguardandoFat ? 1 : 0,
+        aguardando: x.aguardandoFat || x.jaConferido?.outroMesTipo === 'seguinte' ? 1 : 0,
         // a parte do FATURAMENTO deste pedido (como estava no fechamento), para comparar depois no Histórico
         fatItens: (x.fechamento?.itens || []).map((i) => ({ code: i.code, desc: i.desc || '', qtd: i.qtd || 1, valor: i.valor || '' })),
         competencia: x.fechamento ? (x.fechamento.itens?.[0]?.anterior || f.competencia || '') : '',
@@ -2284,7 +2374,7 @@ function desenharHistorico() {
       const sit = l.situacao === 'completo' && l.temAMais ? 'amais' : l.situacao;
       return `<div class="hrow ${l.resolvido ? 'resolvido' : ''} s-${sit}" data-id="${l.id}">
         <div class="hrow-cab">
-          <span class="tag ${l.aguardando ? 'aguardando' : l.situacao}">${l.aguardando ? '⏳ aguardando faturamento' : ROT_SIT[l.situacao] || l.situacao}</span>${l.reconferido ? ` <span class="tag info" title="Conferido de novo pelo Histórico com o fechamento ${esc(l.reconferido)}">🔄 ${esc(l.reconferido)}</span>` : ''}${l.temAMais ? ' <span class="tag amais">faturado sem laudo</span>' : ''}${l.corrigido ? ' <span class="tag info">✏️ corrigido à mão</span>' : ''}${l.alerta && l.situacao !== 'suspeito' ? ` <span class="tag info" title="${esc(l.alerta.motivo)}">${l.alerta.tipo === 'corrigido' ? 'pedido corrigido' : 'aviso'}</span>` : ''}
+          <span class="tag ${l.aguardando ? 'aguardando' : l.situacao}">${l.aguardando ? '⏳ aguardando faturamento' : ROT_SIT[l.situacao] || l.situacao}</span>${l.outroMes ? ` <span class="tag outromes" title="Marcado como exame de outro faturamento">📅 ${l.outroMesTipo === 'seguinte' ? 'vai para' : 'faturamento de'} ${esc(l.outroMes)}</span>` : ''}${l.reconferido ? ` <span class="tag info" title="Conferido de novo pelo Histórico com o fechamento ${esc(l.reconferido)}">🔄 ${esc(l.reconferido)}</span>` : ''}${l.temAMais ? ' <span class="tag amais">faturado sem laudo</span>' : ''}${l.corrigido ? ' <span class="tag info">✏️ corrigido à mão</span>' : ''}${l.alerta && l.situacao !== 'suspeito' ? ` <span class="tag info" title="${esc(l.alerta.motivo)}">${l.alerta.tipo === 'corrigido' ? 'pedido corrigido' : 'aviso'}</span>` : ''}
           <span class="nome">${esc(l.nome || '(sem nome)')}</span>
           <span class="meta">pedido <code>${esc(l.pedido || '?')}</code>${l.pedidoFechamento && l.pedidoFechamento !== l.pedido ? ` → <code>${esc(l.pedidoFechamento)}</code>` : ''} · ${esc(l.data)}${l.lote ? ` · lote <code>${esc(l.lote)}</code>` : ''}${l.unidade ? ` · un. ${esc(l.unidade)}` : ''} · conferido ${fmtData(l.criadoEm)}${vezes[l.pedido] > 1 ? ` · <b>${vezes[l.pedido]}× no histórico</b>` : ''}</span>
           <span class="hrow-marcas">${(() => { const cf = estado.conferidos.get(chaveConf(l)); return `<label class="chk-conf${cf ? ' feito' : ''}" title="Marque quando já tiver conferido este paciente. Ele some da lista e dos avisos quando este scan for carregado de novo."><input type="checkbox" data-hist-conferido="${l.id}" ${cf ? 'checked' : ''}> ${cf ? `Conferido em ${new Date(cf.conferidoEm).toLocaleDateString('pt-BR')}` : 'Conferido'}</label>`; })()}
@@ -2676,7 +2766,7 @@ $('#chkIA').addEventListener('change', async () => { store.set('usarIA', $('#chk
 (async () => { $('#chkIA').checked = await store.get('usarIA', true); await prepararIA(); try { if (proc.w) await configurarWorker(); } catch {} })();
 
 // para testes automatizados
-window.__conf = { estado, carregarFechamentos, carregarProtocolo, conferir, mesclarFechamentos, lerProtocoloAtual, get verificarComIA() { return verificarComIA; }, get pedidosComIA() { return pedidosComIA; }, get localizarLaudo() { return localizarLaudo; }, get laudosGuardadosNoFechamento() { return laudosGuardadosNoFechamento; } };
+window.__conf = { estado, desenharRevisao: () => desenharRevisao(), carregarFechamentos, carregarProtocolo, conferir, mesclarFechamentos, lerProtocoloAtual, get verificarComIA() { return verificarComIA; }, get pedidosComIA() { return pedidosComIA; }, get localizarLaudo() { return localizarLaudo; }, get laudosGuardadosNoFechamento() { return laudosGuardadosNoFechamento; } };
 
 // ---------- aviso de versão nova (atualização automática pelo GitHub) ----------
 // compara "1.37.1" com "1.35.0" número a número (1 = a é mais nova)
