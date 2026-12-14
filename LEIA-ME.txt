@@ -187,6 +187,18 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+HISTÓRICO: CORRIGIR IGUAL À TELA PRINCIPAL E MARCAR "CONFERIDO" (1.42.0)
+- O "✏️ Corrigir" do Histórico agora é o mesmo editor da tela de conferência:
+  um exame por linha (nº da ordem no papel, quantidade, código com o nome do
+  exame aparecendo sozinho), "falta no faturamento" em vermelho, × para tirar,
+  "+ exame", botões para trazer os exames FATURADOS que não estão no laudo, e
+  a observação. Com o fechamento carregado, salva e confere de novo.
+- Cada linha do Histórico tem o botão "Conferido" (o mesmo da tela de
+  conferência: o paciente some da lista e dos avisos quando o scan for
+  carregado de novo).
+- Marcar "resolvido" também marca "Conferido". Desmarcar um não desmarca o
+  outro. "Resolvido" continua NÃO entrando em Completos.
+
 IA SUGERE O Nº DO PEDIDO MESMO SEM FECHAMENTO (1.41.0)
 - Carregando só os laudos (sem o fechamento), ao terminar a leitura a IA local
   relê o nº do pedido dos laudos em dúvida (não lido, pedaço lido, ou que não

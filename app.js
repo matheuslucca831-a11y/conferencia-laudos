@@ -2021,6 +2021,7 @@ async function guardarRecortes() {
 }
 
 async function carregarHistorico() {
+  await conferidosProntos;   // para mostrar quem já está marcado "Conferido"
   hist.conferencias = await db.conferencias.orderBy('criadoEm').reverse().toArray();
   hist.laudos = await db.laudos.toArray();
   // filtros de lote/unidade com o que existe no histórico
@@ -2105,37 +2106,89 @@ $('#btnHistReconferir').addEventListener('click', async (e) => {
   alert(`Conferi ${alvo.length} laudo(s) do Histórico com o fechamento ${F.competencia || 'carregado'}:\n• ${mud.length} encontrado(s) nele\n• ${ok} completo(s) → marcados como resolvidos ("faturado em …")\n• ${mud.length - ok} ainda com diferença (ficam nas pendências)\n• ${alvo.length - mud.length} não estão neste fechamento`);
 });
 
-// ---------- Histórico: corrigir pedido, nome e exames ----------
+// ---------- Histórico: corrigir pedido, nome e exames (mesmo editor da tela de conferência) ----------
+const descHist = (l, code) => (l.itens || []).find((i) => i.code === code)?.desc || (l.fatItens || []).find((i) => i.code === code)?.desc || [...(catalogoAtual().mapa.get(code) || [])][0] || '';
+function linhaEdHist(l, i, n, falta) {
+  const qf = (l.fatItens || []).filter((f) => f.code === i.code).reduce((s_, f) => s_ + (f.qtd || 1), 0);
+  return `<div class="ed-item${falta.has(i.code) ? ' falta' : ''}">
+      <span class="n-item" title="Ordem no papel">${n + 1}</span><input class="campo qtd${(i.qtd || 1) !== 1 ? ' diferente' : ''}" data-ed-qtd value="${i.qtd || 1}" inputmode="numeric" maxlength="1" title="Quantidade (coluna Qtde do papel)${qf && qf !== (i.qtd || 1) ? ` — faturado: ${qf}` : ''}"><input class="campo cod ${!i.code || C.codigoValido(i.code) ? '' : 'invalido'}" data-ed-cod value="${esc(/^\d{10}$/.test(i.code) ? C.fmtCod(i.code) : i.code || '')}" placeholder="02.02.01.047-3">
+      <span class="desc">${esc(i.code ? i.desc || descHist(l, i.code) : '')}</span>${falta.has(i.code) ? '<span class="tag ausente">falta no faturamento</span>' : ''}
+      <button class="x" data-ed-rem title="Tirar este exame do laudo">×</button></div>`;
+}
+function htmlEditorHist(l) {
+  const falta = new Set((l.faltando || []).map((i) => i.code).filter(Boolean));
+  const naLista = new Set((l.itens || []).map((i) => i.code));
+  const doFat = (l.fatItens || []).filter((i) => !naLista.has(i.code));
+  return `<div class="editor hist-ed" data-hed="${l.id}">
+    <div class="ed-grid">
+      <label>Nome do paciente<input class="campo" name="nome" value="${esc(l.nome || '')}"></label>
+      <label>Pedido<input class="campo cod" name="pedido" value="${esc(l.pedido || '')}" inputmode="numeric" maxlength="12"></label>
+      <label>Data<input class="campo" name="data" value="${esc(l.data || '')}" placeholder="dd/mm/aaaa" maxlength="10"></label>
+      <label>Lote<input class="campo cod" name="lote" value="${esc(l.lote || '')}" inputmode="numeric" maxlength="8"></label>
+    </div>
+    <div class="ed-itens"><b>Exames do laudo</b> <small>(o que está no papel — corrija o código ou tire o que não é deste paciente)</small>
+      <div class="ed-lista">${(l.itens || []).map((i, n) => linhaEdHist(l, i, n, falta)).join('')}</div>
+      <button class="btn mini fantasma" data-hed-add>+ exame</button>
+      ${doFat.length ? `<div class="ed-fat"><small>Faturados neste pedido que não estão no laudo — clique se estiver no papel e o OCR não leu:</small>
+        ${doFat.map((i) => `<button class="btn mini fantasma" data-hed-addfat="${esc(i.code)}" title="Adicionar ao laudo">+ ${esc(/^\d{10}$/.test(i.code) ? C.fmtCod(i.code) : i.code)} ${esc((i.desc || '').slice(0, 40))}</button>`).join('')}</div>` : ''}
+    </div>
+    <label class="ed-obs">Observação<textarea class="campo" name="obs" rows="2" placeholder="ex.: exame cobrado no mês seguinte, pedido conferido no papel…">${esc(l.nota || '')}</textarea></label>
+    <div class="ed-acoes"><button class="btn" data-hed-salvar="${l.id}">${estado.fechamento ? 'Salvar e conferir de novo' : 'Salvar'}</button><button class="btn fantasma" data-hist-corrigir="${l.id}">Cancelar</button>
+      ${estado.fechamento ? '' : '<small>Sem fechamento carregado: salva a correção; a conferência é refeita quando você carregar o fechamento e usar 🔄.</small>'}</div>
+  </div>`;
+}
+async function salvarEdicaoHist(ed) {
+  const l = hist.laudos.find((h) => h.id === +ed.dataset.hed); if (!l) return;
+  const val = (n) => (ed.querySelector(`[name=${n}]`)?.value ?? '').trim();
+  const velhos = new Map((l.itens || []).map((i) => [i.code, i]));
+  const itens = [...ed.querySelectorAll('.ed-item')].map((d) => {
+    const code = d.querySelector('[data-ed-cod]').value.replace(/\D/g, '');
+    const qtd = Math.min(9, Math.max(1, +String(d.querySelector('[data-ed-qtd]')?.value || 1).replace(/\D/g, '') || 1));
+    return code ? { code, desc: velhos.get(code)?.desc || descHist(l, code), qtd, fat: velhos.get(code)?.fat || 0 } : null;
+  }).filter(Boolean);
+  const invalidos = itens.filter((i) => !C.codigoValido(i.code));
+  if (invalidos.length && !confirm(`${invalidos.length} código(s) com dígito verificador inválido. Salvar assim mesmo?`)) return;
+  Object.assign(l, { nome: val('nome').toUpperCase(), pedido: val('pedido').replace(/\D/g, ''), data: val('data'), lote: val('lote').replace(/\D/g, '') || l.lote, nota: val('obs'),
+    itens, exames: itens.map((i) => i.code), nExames: itens.length, corrigido: 1 });
+  if (estado.fechamento) reconferirLinha(l, estado.fechamento);
+  try { await db.laudos.put(l); } catch (er) { console.warn(er); }
+  desenharHistorico();
+}
 document.addEventListener('click', async (e) => {
   const bc = e.target.closest('[data-hist-corrigir]');
   if (bc) {
     const l = hist.laudos.find((h) => h.id === +bc.dataset.histCorrigir), box = $(`#hed-${bc.dataset.histCorrigir}`); if (!l || !box) return;
-    if (!box.hidden) { box.hidden = true; return; }
-    box.innerHTML = `<div class="ed-grid">
-        <label>Nome<input class="campo" data-he="nome" value="${esc(l.nome || '')}"></label>
-        <label>Pedido<input class="campo cod" data-he="pedido" value="${esc(l.pedido || '')}" maxlength="12"></label>
-        <label>Data<input class="campo" data-he="data" value="${esc(l.data || '')}" maxlength="10"></label></div>
-      <label class="he-ex">Exames do laudo — um por linha: quantidade e código (ex.: <code>1 02.02.01.047-3</code>)
-        <textarea class="campo" data-he="itens" rows="${Math.min(14, (l.itens || []).length + 2)}">${(l.itens || []).map((i) => `${i.qtd || 1} ${C.fmtCod(i.code)}`).join('\n')}</textarea></label>
-      <div class="he-acoes"><button class="btn mini" data-he-salvar="${l.id}">Salvar${estado.fechamento ? ' e conferir com o fechamento carregado' : ''}</button> <button class="btn mini fantasma" data-hist-corrigir="${l.id}">Cancelar</button></div>`;
-    box.hidden = false; return;
+    if (!box.hidden) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = htmlEditorHist(l); box.hidden = false; box.querySelector('[name=nome]')?.focus(); return;
   }
-  const bs = e.target.closest('[data-he-salvar]');
-  if (bs) {
-    const l = hist.laudos.find((h) => h.id === +bs.dataset.heSalvar), box = $(`#hed-${bs.dataset.heSalvar}`); if (!l || !box) return;
-    const val = (k) => box.querySelector(`[data-he="${k}"]`).value.trim();
-    const velhos = new Map((l.itens || []).map((i) => [i.code, i]));
-    const itens = val('itens').split(/\n+/).map((t) => t.trim()).filter(Boolean).map((t) => {
-      const q = (t.match(/^(\d)\s+/) || [])[1], code = t.replace(/^\d\s+/, '').replace(/\D/g, '');
-      return code ? { code, desc: velhos.get(code)?.desc || [...(catalogoAtual().mapa.get(code) || [])][0] || '', qtd: +q || 1, fat: velhos.get(code)?.fat || 0 } : null;
-    }).filter(Boolean);
-    const invalidos = itens.filter((i) => !C.codigoValido(i.code));
-    if (invalidos.length && !confirm(`${invalidos.length} código(s) com dígito verificador inválido. Salvar assim mesmo?`)) return;
-    Object.assign(l, { nome: val('nome').toUpperCase(), pedido: val('pedido').replace(/\D/g, ''), data: val('data'), itens, exames: itens.map((i) => i.code), nExames: itens.length, corrigido: 1 });
-    if (estado.fechamento) reconferirLinha(l, estado.fechamento);
-    try { await db.laudos.put(l); } catch (er) { console.warn(er); }
-    desenharHistorico();
+  const ed = e.target.closest('.hist-ed'); if (!ed) return;
+  const l = hist.laudos.find((h) => h.id === +ed.dataset.hed); if (!l) return;
+  const novaLinha = (code) => {
+    const n = ed.querySelectorAll('.ed-item').length, tmp = document.createElement('div');
+    tmp.innerHTML = linhaEdHist(l, { code, qtd: 1, desc: code ? descHist(l, code) : '' }, n, new Set());
+    const div = tmp.firstElementChild; ed.querySelector('.ed-lista').append(div); return div;
+  };
+  if (e.target.closest('[data-hed-add]')) return novaLinha('').querySelector('[data-ed-cod]').focus();
+  const af = e.target.closest('[data-hed-addfat]');
+  if (af) { novaLinha(af.dataset.hedAddfat); af.remove(); return; }
+  if (e.target.closest('[data-ed-rem]')) { e.target.closest('.ed-item').remove(); ed.querySelectorAll('.ed-item .n-item').forEach((s_, k) => { s_.textContent = k + 1; }); return; }
+  if (e.target.closest('[data-hed-salvar]')) return salvarEdicaoHist(ed);
+});
+document.addEventListener('input', (e) => {
+  const ed = e.target.closest('.hist-ed'); if (!ed) return;
+  const l = hist.laudos.find((h) => h.id === +ed.dataset.hed);
+  const inp = e.target.closest('[data-ed-cod]');
+  if (inp) {
+    const dig = inp.value.replace(/\D/g, '');
+    inp.classList.toggle('invalido', dig.length >= 8 && !C.codigoValido(dig));
+    inp.parentElement.querySelector('.desc').textContent = dig.length >= 8 ? (l && descHist(l, dig)) || (C.codigoValido(dig) ? '(exame fora do catálogo)' : '') : '';
   }
+  const q = e.target.closest('[data-ed-qtd]'); if (q) q.classList.toggle('diferente', q.value !== '1');
+});
+document.addEventListener('keydown', (e) => {
+  const ed = e.target.closest?.('.hist-ed'); if (!ed) return;
+  if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); salvarEdicaoHist(ed); }
+  if (e.key === 'Escape') { const box = ed.parentElement; box.hidden = true; box.innerHTML = ''; }
 });
 
 // Histórico: abrir a lista de exames do laudo e a imagem guardada dele
@@ -2171,6 +2224,20 @@ document.addEventListener('click', async (e) => {
   if (estado.resultado) { marcarConferidos(); desenharResultado(); }
   desenharHistorico();
 });
+/** marca/desmarca "Conferido" a partir de uma linha do Histórico (o mesmo da tela de conferência) */
+async function conferidoHist(l, sim) {
+  const chave = chaveConf(l);
+  if (sim) {
+    if (estado.conferidos.has(chave)) return;
+    const reg = { chave, pedido: l.pedido || '', nome: l.nome || '', data: l.data || '', lote: l.lote || '', situacao: l.situacao, conferidoEm: Date.now() };
+    estado.conferidos.set(chave, reg);
+    try { await db.conferidos.put(reg); } catch (e) { console.warn(e); }
+  } else {
+    estado.conferidos.delete(chave);
+    try { await db.conferidos.delete(chave); } catch (e) { console.warn(e); }
+  }
+  if (estado.resultado) { marcarConferidos(); desenharResultado(); }
+}
 function desenharHistorico() {
   $('#btnHistReconferir').hidden = !estado.fechamento;
   if (estado.fechamento) $('#btnHistReconferir').textContent = `🔄 Conferir com o fechamento carregado${estado.fechamento.competencia ? ' (' + estado.fechamento.competencia + ')' : ''}`;
@@ -2194,7 +2261,8 @@ function desenharHistorico() {
           <span class="tag ${l.aguardando ? 'aguardando' : l.situacao}">${l.aguardando ? '⏳ aguardando faturamento' : ROT_SIT[l.situacao] || l.situacao}</span>${l.reconferido ? ` <span class="tag info" title="Conferido de novo pelo Histórico com o fechamento ${esc(l.reconferido)}">🔄 ${esc(l.reconferido)}</span>` : ''}${l.temAMais ? ' <span class="tag amais">faturado sem laudo</span>' : ''}${l.corrigido ? ' <span class="tag info">✏️ corrigido à mão</span>' : ''}${l.alerta && l.situacao !== 'suspeito' ? ` <span class="tag info" title="${esc(l.alerta.motivo)}">${l.alerta.tipo === 'corrigido' ? 'pedido corrigido' : 'aviso'}</span>` : ''}
           <span class="nome">${esc(l.nome || '(sem nome)')}</span>
           <span class="meta">pedido <code>${esc(l.pedido || '?')}</code>${l.pedidoFechamento && l.pedidoFechamento !== l.pedido ? ` → <code>${esc(l.pedidoFechamento)}</code>` : ''} · ${esc(l.data)}${l.lote ? ` · lote <code>${esc(l.lote)}</code>` : ''}${l.unidade ? ` · un. ${esc(l.unidade)}` : ''} · conferido ${fmtData(l.criadoEm)}${vezes[l.pedido] > 1 ? ` · <b>${vezes[l.pedido]}× no histórico</b>` : ''}</span>
-          ${pendente(l) || l.resolvido ? `<label class="chk resolv"><input type="checkbox" data-resolver="${l.id}" ${l.resolvido ? 'checked' : ''}> resolvido${l.resolvidoEm ? ` em ${new Date(l.resolvidoEm).toLocaleDateString('pt-BR')}` : ''}</label>` : ''}
+          <span class="hrow-marcas">${(() => { const cf = estado.conferidos.get(chaveConf(l)); return `<label class="chk-conf${cf ? ' feito' : ''}" title="Marque quando já tiver conferido este paciente. Ele some da lista e dos avisos quando este scan for carregado de novo."><input type="checkbox" data-hist-conferido="${l.id}" ${cf ? 'checked' : ''}> ${cf ? `Conferido em ${new Date(cf.conferidoEm).toLocaleDateString('pt-BR')}` : 'Conferido'}</label>`; })()}
+          ${pendente(l) || l.resolvido ? `<label class="chk resolv" title="Resolvido: sai das pendências (e fica marcado como Conferido). Não entra em Completos."><input type="checkbox" data-resolver="${l.id}" ${l.resolvido ? 'checked' : ''}> resolvido${l.resolvidoEm ? ` em ${new Date(l.resolvidoEm).toLocaleDateString('pt-BR')}` : ''}</label>` : ''}</span>
         </div>
         ${l.faltando.length ? `<ul>${l.situacao === 'ausente' ? `<li class="mut">${l.nExames} exames do laudo não estão no fechamento</li>` : l.faltando.map((i) => `<li><span class="tag ausente">falta</span> <code>${esc(i.code ? C.fmtCod(i.code) : '?')}</code> ${esc(i.desc)}</li>`).join('')}</ul>` : ''}
         ${l.extras.length ? `<ul>${l.extras.map((e) => `<li><span class="tag amais">faturado sem laudo</span> <code>${esc(e.code)}</code> ${esc(e.desc)}${e.valor ? ` · R$ ${esc(e.valor)}` : ''}</li>`).join('')}</ul>` : ''}
@@ -2268,7 +2336,14 @@ document.querySelectorAll('.seg-b[data-vista]').forEach((b) => b.addEventListene
 }));
 $('#listaHist').addEventListener('change', async (e) => {
   const r = e.target.closest('[data-resolver]');
-  if (r) { const id = +r.dataset.resolver; await db.laudos.update(id, { resolvido: r.checked ? 1 : 0, resolvidoEm: r.checked ? Date.now() : null }); return carregarHistorico(); }
+  if (r) {
+    const id = +r.dataset.resolver; await db.laudos.update(id, { resolvido: r.checked ? 1 : 0, resolvidoEm: r.checked ? Date.now() : null });
+    // resolvido à mão também fica "Conferido" (some da lista nas próximas conferências desse scan)
+    const row = hist.laudos.find((x) => x.id === id); if (r.checked && row) await conferidoHist(row, true);
+    return carregarHistorico();
+  }
+  const cf = e.target.closest('[data-hist-conferido]');
+  if (cf) { const row = hist.laudos.find((x) => x.id === +cf.dataset.histConferido); if (row) await conferidoHist(row, cf.checked); return desenharHistorico(); }
   const n = e.target.closest('[data-nota]');
   if (n) {
     const id = +n.dataset.nota, row = hist.laudos.find((x) => x.id === id), txt = n.value.trim();

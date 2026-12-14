@@ -423,12 +423,13 @@ body.com-modal { overflow: hidden; }
 .hex-cols ol { columns: 1; }
 .hist-exames li.amais code { color: #6b3fa0; }
 .hist-editor { background: #fffdf6; border: 1px solid #e6d9a8; border-radius: 8px; padding: 10px 12px; margin: 4px 0 8px; }
-.hist-editor .he-ex { display: block; margin-top: 8px; font-size: 12.5px; }
-.hist-editor textarea { width: 100%; font: 13px var(--mono, monospace); margin-top: 4px; }
-.hist-editor .he-acoes { margin-top: 8px; display: flex; gap: 8px; }
+.hist-editor .editor.hist-ed { margin-top: 0; border-top: 0; padding-top: 0; }
 @media (max-width: 900px) { .hex-cols { grid-template-columns: 1fr; } }
 
 .info-backup { margin-top: -4px; }
 .info-backup .erro, #ultimoBackup.erro { color: #b4006e; font-weight: 600; }
 
 .sug-ped.forte { border-color: #0072b2; background: #e6f1f8; font-weight: 600; }
+
+.hrow-marcas { margin-left: auto; display: inline-flex; gap: 10px; align-items: center; }
+.hrow-marcas .chk.resolv { margin-left: 0; }
