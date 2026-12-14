@@ -2056,10 +2056,10 @@ function desenharConferidos(F) {
   const porDia = {};
   for (const c of lista.slice(0, hist.limite)) (porDia[new Date(c.conferidoEm).toLocaleDateString('pt-BR')] ||= []).push(c);
   $('#listaHist').innerHTML = Object.entries(porDia).map(([dia, cs]) => `<h3 class="dia-conf">Conferidos em ${dia} <small>${cs.length} laudo(s)</small></h3>` + cs.map((c) => `
-    <div class="hrow s-completo">
+    <div class="hrow s-completo clicavel" data-conferido-ver="${esc(c.chave)}" title="Clique para ver os exames deste laudo">
       <div class="hrow-cab"><span class="tag ok">✔ conferido</span><span class="nome">${esc(c.nome || '(sem nome)')}</span>
         <span class="meta">pedido <code>${esc(c.pedido || '?')}</code> · ${esc(c.data)}${c.lote ? ` · lote <code>${esc(c.lote)}</code>` : ''} · marcado ${fmtData(c.conferidoEm)}${c.situacao ? ` · estava "${esc(ROT_SIT[c.situacao] || c.situacao)}"` : ''}</span>
-        <button class="btn mini fantasma" data-desconferir="${esc(c.chave)}" title="Tirar a marca: o laudo volta a aparecer na conferência">desmarcar</button></div>
+        <span class="hrow-marcas"><button class="btn mini fantasma" data-conf-ver-btn title="Ver os exames do laudo e do faturamento">👁 exames</button><button class="btn mini fantasma" data-desconferir="${esc(c.chave)}" title="Tirar a marca: o laudo volta a aparecer na conferência">desmarcar</button></span></div>
     </div>`).join('')).join('') || '<div class="vazio">Nenhum laudo marcado como conferido neste período. Marque a caixinha "Conferido" nos laudos da aba Conferência.</div>';
   $('#histMais').innerHTML = lista.length > hist.limite ? `<button class="btn fantasma" id="btnHistMais">Mostrar mais</button>` : '';
 }
@@ -2191,15 +2191,19 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { const box = ed.parentElement; box.hidden = true; box.innerHTML = ''; }
 });
 
+/** as duas colunas: exames do laudo (papel) × exames do faturamento */
+function htmlExamesHist(l) {
+  const noLaudo = new Set((l.itens || []).map((i) => i.code)), fat = l.fatItens || [];
+  return `<div class="hex-cols"><div><h4>📄 No laudo (papel)</h4><ol>${l.itens.map((i) => `<li class="${i.fat ? 'ok' : 'falta'}"><span class="q" title="quantidade">${i.qtd}×</span> <code>${esc(C.fmtCod(i.code))}</code> ${esc(i.desc)} ${!fat.length ? '' : i.fat ? '<span class="tag ok">faturado</span>' : '<span class="tag ausente">falta no faturamento</span>'}</li>`).join('')}</ol></div>
+      <div><h4>🧾 No faturamento${l.competencia ? ` (${esc(l.competencia)})` : ''}${l.pedidoFechamento ? ` · pedido ${esc(l.pedidoFechamento)}` : ''}</h4>${fat.length ? `<ol>${fat.map((i) => `<li class="${noLaudo.has(i.code) ? 'ok' : 'amais'}"><span class="q">${i.qtd}×</span> <code>${esc(C.fmtCod(i.code))}</code> ${esc(i.desc)}${i.valor ? ` · R$ ${esc(i.valor)}` : ''} ${noLaudo.has(i.code) ? '' : '<span class="tag amais">sem laudo</span>'}</li>`).join('')}</ol>` : `<p class="mut">${l.aguardando ? 'Ainda não faturado (aguardando o próximo fechamento).' : 'Não estava no fechamento.'}${estado.fechamento ? ' Use "🔄 Conferir com o fechamento carregado" no topo do Histórico.' : ''}</p>`}</div></div>`;
+}
 // Histórico: abrir a lista de exames do laudo e a imagem guardada dele
 document.addEventListener('click', async (e) => {
   const bx = e.target.closest('[data-hist-exames]');
   if (bx) {
     const l = hist.laudos.find((h) => h.id === +bx.dataset.histExames), box = $(`#hex-${bx.dataset.histExames}`); if (!l || !box) return;
     if (!box.hidden) { box.hidden = true; bx.textContent = `▸ Exames do laudo (${l.itens.length})`; return; }
-    const noLaudo = new Set(l.itens.map((i) => i.code)), fat = l.fatItens || [];
-    box.innerHTML = `<div class="hex-cols"><div><h4>📄 No laudo (papel)</h4><ol>${l.itens.map((i) => `<li class="${i.fat ? 'ok' : 'falta'}"><span class="q" title="quantidade">${i.qtd}×</span> <code>${esc(C.fmtCod(i.code))}</code> ${esc(i.desc)} ${!fat.length ? '' : i.fat ? '<span class="tag ok">faturado</span>' : '<span class="tag ausente">falta no faturamento</span>'}</li>`).join('')}</ol></div>
-      <div><h4>🧾 No faturamento${l.competencia ? ` (${esc(l.competencia)})` : ''}${l.pedidoFechamento ? ` · pedido ${esc(l.pedidoFechamento)}` : ''}</h4>${fat.length ? `<ol>${fat.map((i) => `<li class="${noLaudo.has(i.code) ? 'ok' : 'amais'}"><span class="q">${i.qtd}×</span> <code>${esc(C.fmtCod(i.code))}</code> ${esc(i.desc)}${i.valor ? ` · R$ ${esc(i.valor)}` : ''} ${noLaudo.has(i.code) ? '' : '<span class="tag amais">sem laudo</span>'}</li>`).join('')}</ol>` : `<p class="mut">${l.aguardando ? 'Ainda não faturado (aguardando o próximo fechamento).' : 'Não estava no fechamento.'}${estado.fechamento ? ' Use "🔄 Conferir com o fechamento carregado" no topo do Histórico.' : ''}</p>`}</div></div>`;
+    box.innerHTML = htmlExamesHist(l);
     box.hidden = false; bx.textContent = `▾ Exames do laudo (${l.itens.length})`;
     return;
   }
@@ -2215,6 +2219,28 @@ document.addEventListener('click', async (e) => {
     dlg.querySelector('img').onload = () => URL.revokeObjectURL(url);
     dlg.showModal();
   }
+});
+// Conferidos: clicar na linha abre um modal com os exames (laudo × faturamento) e a folha, se guardada
+async function abrirExamesConferido(chave) {
+  const c = estado.conferidos.get(chave);
+  if (!hist.laudos.length) hist.laudos = await db.laudos.toArray();
+  let ls = hist.laudos.filter((h) => chaveConf(h) === chave);
+  if (!ls.length && c) ls = hist.laudos.filter((h) => (c.pedido && (h.pedido === c.pedido || h.pedidoFechamento === c.pedido)) || (C.simNome(h.nome || '', c.nome || '') >= 0.9 && h.data === c.data));
+  const l = ls.sort((a, b) => (b.criadoEm || b.id) - (a.criadoEm || a.id))[0];
+  let dlg = $('#dlgExames');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgExames'; dlg.className = 'dlg-recorte dlg-exames'; document.body.appendChild(dlg); dlg.addEventListener('click', (ev) => { if (ev.target === dlg || ev.target.closest('[data-fechar]')) dlg.close(); }); }
+  const cab = (x) => `<div class="dlg-cab"><b>${esc(x.nome || '(sem nome)')}</b> <span class="meta">pedido ${esc(x.pedido || '?')} · ${esc(x.data || '')}${x.lote ? ` · lote ${esc(x.lote)}` : ''}${c ? ` · conferido ${fmtData(c.conferidoEm)}` : ''}</span><button class="btn mini" data-fechar>✕ fechar</button></div>`;
+  if (!l) { dlg.innerHTML = cab(c || {}) + '<p class="dlg-vazio">Os exames deste laudo não estão no Histórico (a conferência em que ele foi marcado não foi salva). Carregue o protocolo de novo na aba Conferência para ver.</p>'; dlg.showModal(); return; }
+  const rec = await db.recortes.get(`${l.conferenciaId}|${l.uid}`).catch(() => null);
+  const url = rec ? URL.createObjectURL(rec.blob) : '';
+  dlg.innerHTML = cab(l) + `<div class="dlg-corpo">${l.situacao ? `<p class="meta">Situação na conferência: <b>${esc(l.aguardando ? 'aguardando faturamento' : ROT_SIT[l.situacao] || l.situacao)}</b>${l.competencia ? ` · faturamento ${esc(l.competencia)}` : ''}${l.nota ? ` · obs.: ${esc(l.nota)}` : ''}</p>` : ''}${htmlExamesHist(l)}
+    ${url ? `<h4 class="dlg-sub">📄 A folha, como estava no scan</h4><img src="${url}" alt="laudo no papel">` : '<p class="meta">(sem imagem da folha guardada para este laudo)</p>'}</div>`;
+  if (url) dlg.querySelector('img').onload = () => URL.revokeObjectURL(url);
+  dlg.showModal();
+}
+document.addEventListener('click', (e) => {
+  const r = e.target.closest('[data-conferido-ver]'); if (!r || e.target.closest('[data-desconferir]')) return;
+  abrirExamesConferido(r.dataset.conferidoVer);
 });
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-desconferir]'); if (!b) return;
@@ -2291,7 +2317,7 @@ function desenharHistorico() {
         <div class="hconf-cab">
           <div><b>${fmtData(c.criadoEm)}</b>${c.atualizadoEm && c.atualizadoEm - c.criadoEm > 60000 ? ` <small>(atualizada ${fmtData(c.atualizadoEm)})</small>` : ''}
             <div class="meta">${c.lotes.length ? `lote ${c.lotes.map((x) => `<code>${esc(x)}</code>`).join(', ')}` : 'sem lote'} · ${c.unidades.map((u) => esc(u + (c.unidadesNomes?.[u] ? ' - ' + c.unidadesNomes[u] : ''))).join(', ') || '—'}${c.competencia ? ` · competência ${esc(c.competencia)}` : ''}</div>
-            <div class="meta">📄 ${esc(c.arquivos.fechamento.join(', '))} · 🧾 ${esc(c.arquivos.protocolo.join(', '))}</div>
+            <div class="meta">📄 ${esc((c.arquivos?.fechamento || []).join(', '))} · 🧾 ${esc((c.arquivos?.protocolo || []).join(', '))}</div>
           </div>
           <div class="acoes">
             <button class="btn mini fantasma" data-conf-ver="${c.id}">Ver pacientes</button>

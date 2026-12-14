@@ -433,3 +433,10 @@ body.com-modal { overflow: hidden; }
 
 .hrow-marcas { margin-left: auto; display: inline-flex; gap: 10px; align-items: center; }
 .hrow-marcas .chk.resolv { margin-left: 0; }
+
+.hrow.clicavel { cursor: pointer; }
+.hrow.clicavel:hover { background: #f4f9fc; }
+.dlg-exames .dlg-corpo { padding: 12px 16px 16px; }
+.dlg-exames .dlg-sub { margin: 14px 0 6px; }
+.dlg-exames .dlg-vazio { padding: 16px; color: var(--suave); }
+.dlg-exames img { border: 1px solid var(--linha); border-radius: 6px; }

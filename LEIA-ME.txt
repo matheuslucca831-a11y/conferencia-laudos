@@ -187,6 +187,12 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+CONFERIDOS: CLICAR ABRE OS EXAMES (1.43.0)
+- Histórico › ✔ Conferidos: clicar no paciente (ou em "👁 exames") abre uma
+  janela com os exames do laudo (papel) × os do faturamento, lado a lado
+  (faturado / falta no faturamento / sem laudo), a situação na conferência, a
+  observação e a imagem da folha como estava no scan (quando foi guardada).
+
 HISTÓRICO: CORRIGIR IGUAL À TELA PRINCIPAL E MARCAR "CONFERIDO" (1.42.0)
 - O "✏️ Corrigir" do Histórico agora é o mesmo editor da tela de conferência:
   um exame por linha (nº da ordem no papel, quantidade, código com o nome do
