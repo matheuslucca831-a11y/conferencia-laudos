@@ -52,7 +52,8 @@ if __name__ == '__main__':
     print('treino', len(ims), 'validação', len(vims), flush=True)
     epocas = int(sys.argv[1]) if len(sys.argv) > 1 else 6
     B = 32; passos = epocas * len(ims) // B
-    sched = optax.warmup_cosine_decay_schedule(1e-4, 2e-3, 300, passos, 5e-5)
+    pico = float(__import__('os').environ.get('PICO', '2e-3'))   # continuar um treino: PICO=8e-4 python3 treinar.py 2 pesos.npz
+    sched = optax.warmup_cosine_decay_schedule(1e-4, pico, 300, passos, 5e-5)
     opt = optax.chain(optax.clip_by_global_norm(5.0), optax.adamw(sched, weight_decay=1e-4))
     p = M.iniciar(0)
     if len(sys.argv) > 2: p = {k: jnp.asarray(v) for k, v in np.load(sys.argv[2]).items()}

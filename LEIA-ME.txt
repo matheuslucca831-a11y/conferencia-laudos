@@ -187,6 +187,16 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+IA ESPECIALISTA — 2ª RODADA DE TREINO (1.45.0)
+- Treino focado nos casos em que ela errava os pedidos: número borrado com
+  dígitos repetidos ("000" virando "0"), recorte cortando a base dos números,
+  marca-texto, tinta fraca.
+- Teste justo (mesmos defeitos para as duas versões): sozinha, códigos 1.333
+  → 1.388 e pedidos 475 → 497; o erro raro que a versão anterior cometia
+  (1 código trocado / 1 pendência escondida) sumiu. Junto com a IA geral:
+  1.419 códigos e 531 pedidos, nenhum erro. 45 folhas reais: 127 de 127.
+- Mesmo tamanho (1,4 MB).
+
 EXAME DE OUTRO FATURAMENTO + CORREÇÃO NA REVISÃO (1.44.0)
 - Em cada laudo pendente aparece "📅 outro faturamento: [mês anterior]
   [mês seguinte]" (ex.: com o fechamento de Novembro → Outubro / Dezembro).

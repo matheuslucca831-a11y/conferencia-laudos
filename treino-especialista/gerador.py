@@ -31,11 +31,11 @@ def pedido_falso(r):
 def texto_linha(r):
     """devolve (texto, tipo). Espaços múltiplos imitam as colunas."""
     t = r.random()
-    if t < 0.62:   # linha de exame
+    if t < 0.48:   # linha de exame
         c = r.choice(BASE['codigos']) if r.random() < 0.75 else cod_valido(r)
         q = '1' if r.random() < 0.9 else str(r.randint(1, 9))
         return f"{q}{' ' * r.randint(3, 5)}{fmt(c)}{' ' * r.randint(1, 2)}{r.choice(BASE['nomes_exame'])}", 'exame'
-    if t < 0.92:   # cabeçalho: nº de ordem, pedido, data (o nome fica mais para a direita)
+    if t < 0.93:   # cabeçalho: nº de ordem, pedido, data (o nome fica mais para a direita)
         return f"{r.randint(1, 30)}{' ' * r.randint(1, 2)}{pedido_falso(r)}{' ' * r.randint(4, 8)}{data_falsa(r)}{' ' * r.randint(6, 14)}{nome_falso(r)}", 'cab'
     return r.choice(['SIFILIS', 'Página: 3 de 7', 'Protocolo - Laudos emitidos Lote: 875302', 'CNPJ:47.673.793/0102-17', nome_falso(r), 'Data:24/09/2026']), 'outro'
 
@@ -50,8 +50,8 @@ def desenhar(r, txt, tam):
     tinta = r.randint(0, 90)
     x = tam; y0 = int(tam * 1.0); onda = r.uniform(0, 0.03) * tam
     bb = f.getbbox('0'); cdig = y0 + (bb[1] + bb[3]) / 2; hdig = bb[3] - bb[1]   # centro e altura do dígito
-    if r.random() < 0.3:
-        xa = tam + r.uniform(0, 0.5) * larg; d.rounded_rectangle([xa, cdig - hdig * r.uniform(0.6, 0.9), xa + r.uniform(4, 12) * tam, cdig + hdig * r.uniform(0.6, 0.9)], radius=tam // 3, fill=r.randint(165, 225))
+    if r.random() < 0.4:
+        xa = tam + r.uniform(0, 0.35) * larg; d.rounded_rectangle([xa, cdig - hdig * r.uniform(0.6, 0.9), xa + r.uniform(4, 12) * tam, cdig + hdig * r.uniform(0.6, 0.9)], radius=tam // 3, fill=r.randint(150, 225))
     xs = []
     for i, ch in enumerate(txt):
         d.text((x, y0 + onda * np.sin(i / 3)), ch, font=f, fill=tinta)
@@ -81,7 +81,7 @@ def estragar(r, im, tam):
         x = r.uniform(0, W); d.rectangle([x, 0, x + r.uniform(2, tam * 0.5), H], fill=255)
     if r.random() < 0.3:    # régua (linha horizontal) encostando nas letras
         y = r.choice([r.uniform(0.25, 0.35), r.uniform(0.7, 0.8)]) * H; d.line([(0, y), (W, y)], fill=r.randint(0, 80), width=r.randint(1, 2))
-    if r.random() < 0.6: im = im.filter(ImageFilter.GaussianBlur(r.uniform(0.3, 1.6)))
+    if r.random() < 0.7: im = im.filter(ImageFilter.GaussianBlur(r.uniform(0.3, 2.6) * tam / 25))
     a = np.asarray(im, dtype=np.float32)
     if r.random() < 0.5: a = a + np.random.default_rng(r.randint(0, 1 << 30)).normal(0, r.uniform(3, 22), a.shape)
     if r.random() < 0.15:   # pontinhos de sujeira
@@ -113,10 +113,11 @@ def _amostra(r, H):
     x1 = int(xs[i1 - 1] + tam * 0.7 + r.uniform(0, 1.5) * tam) if i1 > 0 else im.width
     # rótulo só do que ficou inteiro no recorte
     lab = rotulo(txt[i0:i1])
-    cy = cdig + r.uniform(-0.15, 0.15) * hdig; meia = hdig * r.uniform(0.68, 0.95)
+    cy = cdig + (r.uniform(-0.15, 0.15) if r.random() < 0.75 else r.uniform(-0.38, 0.38)) * hdig; meia = hdig * r.uniform(0.62, 0.95)
     im = im.crop((x0, int(cy - meia), min(im.width, x1), int(cy + meia)))
     im = estragar(r, im, tam)
-    w = max(16, int(im.width * H / im.height))
+    esticar = r.uniform(0.75, 1.55)   # largura: o modelo aprende a ler esticado (ajuda nos dígitos repetidos)
+    w = max(16, int(im.width * H / im.height * esticar))
     im = im.resize((w, H), Image.BILINEAR)
     return np.asarray(im, dtype=np.float32) / 255.0, lab
 
