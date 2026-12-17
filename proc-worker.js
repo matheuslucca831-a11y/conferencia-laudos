@@ -358,7 +358,7 @@ self.onmessage = async (e) => {
         const cands = [...new Set([...competidores, ...esperados, ...achados])].filter((c) => /^\d{10}$/.test(c));
         // as duas IAs (geral + especialista): vale uma OU outra, se não apontarem códigos diferentes; o
         // vencedor tem de ser um exame faturado para o paciente
-        const e = IA.escolherJuntas(compsLidos, compsLidosEsp, cands.map(fmtC), 6, 2);
+        const e = IA.escolherJuntas(compsLidos, compsLidosEsp, cands.map(fmtC), 6, 2, undefined, 2.5);   // especialista: folga 2,5 (testes da 3ª rodada)
         const c = e && e.vencedor.replace(/\D/g, '');
         if (c && esperados.has(c) && e.pelaEspecialista) restritosEsp++;
         return c && esperados.has(c) ? c : null;

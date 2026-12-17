@@ -46,8 +46,12 @@ def decodificar(lg, lp):
     return out
 
 if __name__ == '__main__':
-    arqs = sorted(glob.glob('./dados/lote*.pkl'))
-    val_arq, treino_arqs = arqs[0], arqs[1:6]
+    import os
+    if os.environ.get('TREINO'):   # ex.: TREINO="dados/lote3*.pkl,dados/reais_exames.pkl" VAL=dados/lote21.pkl
+        treino_arqs = [a for padrao in os.environ['TREINO'].split(',') for a in sorted(glob.glob(padrao))]; val_arq = os.environ['VAL']
+    else:
+        arqs = sorted(glob.glob('./dados/lote*.pkl'))
+        val_arq, treino_arqs = arqs[0], arqs[1:6]
     ims, labs = carregar(treino_arqs); vims, vlabs = carregar([val_arq]); vims, vlabs = vims[:1500], vlabs[:1500]
     print('treino', len(ims), 'validação', len(vims), flush=True)
     epocas = int(sys.argv[1]) if len(sys.argv) > 1 else 6

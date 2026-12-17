@@ -187,6 +187,18 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+IA ESPECIALISTA — 3ª RODADA DE TREINO (1.46.0)
+- Além das linhas inventadas, ela treinou com ~7 mil linhas REAIS de exame
+  (só quantidade, código e nome do exame — nada do paciente), com defeitos
+  aplicados. Pedidos e nomes continuam só com linhas inventadas.
+- Teste justo, nas folhas de um lote que ela NÃO viu no treino:
+    sozinha: códigos 1.395 → 1.517; pedidos 497 → 521 (passou a IA geral)
+    junto com a IA geral: códigos 1.423 → 1.511; pedidos 531 → 537
+    erros, pendências escondidas, pedidos inventados: 0
+- Nos códigos, a escolha da especialista agora exige folga um pouco maior
+  (mais segura). 45 folhas reais: 127 de 127; 18 folhas estragadas: 36 de
+  38, mais rápido. Mesmo tamanho (1,4 MB).
+
 IA ESPECIALISTA — 2ª RODADA DE TREINO (1.45.0)
 - Treino focado nos casos em que ela errava os pedidos: número borrado com
   dígitos repetidos ("000" virando "0"), recorte cortando a base dos números,
