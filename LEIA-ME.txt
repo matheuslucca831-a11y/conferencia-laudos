@@ -187,6 +187,18 @@ IA LOCAL — só nos laudos com problema, tudo dentro do computador
   ~1,5 s ok; acima disso, melhor desligar).
 - O resumo do protocolo mostra "🤖 IA local: consertou N linha(s)".
 
+QUANTIDADE CONFERIDA PELA IA, COM OU SEM FATURAMENTO (1.47.0)
+- O "1" sozinho na coluna Qtde é o que o OCR mais erra (vira 3, 4, "z"…,
+  e muda de um computador para outro). Agora, toda linha de exame em que o
+  OCR leu quantidade DIFERENTE de 1 passa pela IA, que relê só esse número —
+  também quando só os laudos foram carregados.
+- Só troca se a IA ler o mesmo número em 2 das 3 tentativas. Na Revisão, o
+  campo da quantidade mostra "🤖 a IA releu este número (o OCR tinha lido 4)".
+- Testes: quantidade 1 lida como "4" → corrigida para 1 (anatomopatológico,
+  HIV); o 3 verdadeiro do Parasitológico/Sangue oculto → continua 3.
+- Quantidade maior que 1 é rara, então quase não muda o tempo (45 folhas:
+  127 de 127).
+
 IA ESPECIALISTA — 3ª RODADA DE TREINO (1.46.0)
 - Além das linhas inventadas, ela treinou com ~7 mil linhas REAIS de exame
   (só quantidade, código e nome do exame — nada do paciente), com defeitos

@@ -330,6 +330,8 @@ async function carregarProtocolo(files) {
   estado.parcial = false;
   estado.provisorio = provisorio;
   progresso(null); tituloProgresso(null); $('#avisoParcial')?.remove();
+  // quantidade diferente de 1 (rara): a IA relê o número antes de montar os laudos (com ou sem fechamento)
+  await qtdsComIA().catch((e) => console.warn('quantidades', e));
   // folhas escaneadas fora de ordem: reagrupa por lote e "Página X de N" antes de montar os laudos
   const montado = C.montarTextoProtocolo(estado.paginasProt);
   estado.reforcado = false;
@@ -633,7 +635,7 @@ function desenharRevisao() {
       </div>
       <div class="itens">${l.itens.map((it, ii) => `
         <div class="item ${it.status}${itemBate(it) ? ' achou' : ''}" data-i="${ii}" title="${esc(it.motivo || '')}">
-          <span class="n-item" title="Ordem no papel">${ii + 1}</span><input class="campo qtd${(it.qtd || 1) !== 1 ? ' diferente' : ''}" data-campo="qtd" value="${it.qtd || 1}" inputmode="numeric" maxlength="1" title="Quantidade (coluna Qtde do papel)${it.qtdLida ? ` — o OCR leu ${it.qtdLida}` : ''}"><input class="campo cod ${C.codigoValido(it.code) ? '' : 'invalido'}" data-campo="code" value="${esc(C.fmtCod(it.code))}" placeholder="digite o código">
+          <span class="n-item" title="Ordem no papel">${ii + 1}</span><input class="campo qtd${(it.qtd || 1) !== 1 ? ' diferente' : ''}" data-campo="qtd" value="${it.qtd || 1}" inputmode="numeric" maxlength="1" title="Quantidade (coluna Qtde do papel)${it.qtdLida ? ` — o OCR leu ${it.qtdLida}` : ''}${estado.qtdIA?.has(l.pagina + '|' + it.code) ? ` — 🤖 a IA releu este número (o OCR tinha lido ${estado.qtdIA.get(l.pagina + '|' + it.code)})` : ''}"><input class="campo cod ${C.codigoValido(it.code) ? '' : 'invalido'}" data-campo="code" value="${esc(C.fmtCod(it.code))}" placeholder="digite o código">
           <span class="desc">${esc(it.desc)}</span>
           ${it.status !== 'ok' ? `<span class="tag ${it.status}">${it.status === 'duvida' ? 'dúvida' : 'corrigido'}</span>` : ''}
           ${[...(it.opcoes || []), ...(it.dica ? [it.dica] : [])].map((c) => `<button class="btn mini fantasma" data-acao="usar" data-cod="${c}" title="Usar este código">${C.fmtCod(c)}</button>`).join('')}
@@ -825,6 +827,48 @@ function codigosConhecidos() {
   const s = new Set(Object.keys(window.CATALOGO_BASE || {}).filter((c) => /^\d{10}$/.test(c)));
   for (const p of Object.values(estado.fechamento?.pedidos || {})) for (const it of p.itens || []) if (/^\d{10}$/.test(it.code)) s.add(it.code);
   return [...s];
+}
+
+/** QUANTIDADE ≠ 1 é rara (Parasitológico/Sangue oculto 3, às vezes 2). O "1" sozinho da coluna Qtde é o que o OCR
+ *  mais erra (vira 3, 4, "z"…, e muda de computador para computador). Toda linha de exame em que o OCR leu
+ *  quantidade diferente de 1 passa pela IA, que relê só esse número; vale o que ela ler em 2 das 3 tentativas. */
+async function qtdsComIA() {
+  if (!ia.pronta || !$('#chkIA')?.checked) return false;
+  const codDe = (t) => { const c = C.extrairCodigo(t); return c && c.completo && C.codigoValido(c.completo) ? c.completo : null; };
+  const qtdDoTexto = (t) => +((String(t).match(/^\D{0,2}(\d{1,2})\s/) || [])[1] || 1);
+  estado.qtdVerif ||= new Set(); estado.qtdIA ||= new Map();
+  let mudou = 0, n = 0;
+  const paginas = (estado.paginasProt || []).filter((p) => estado.paginasImg[p.id]?.jpeg && estado.paginasImg[p.id]?.linhas?.length);
+  for (const prot of paginas) {
+    const pg = estado.paginasImg[prot.id], L = pg.linhas;
+    // linha de exame: código SIGTAP válido, ou código de 8 dígitos de outra tabela (ex.: 40316874)
+    const ehExame = (t) => codDe(t) || /^\D{0,3}\d{1,2}\s+\d{8}\b/.test(t);
+    const ks = []; L.forEach((l, k) => { const q = qtdDoTexto(l.texto); if (q !== 1 && ehExame(l.texto) && !estado.qtdVerif.has(prot.id + '|' + k + '|' + l.texto)) ks.push(k); });
+    if (!ks.length) continue;
+    n++;
+    const alt = L.map((l) => l.y1 - l.y0).filter((h) => h > 0).sort((a, b) => a - b), hm = alt[Math.floor(alt.length / 2)] || 0.012;
+    const xs = L.filter((l) => codDe(l.texto)).map((l) => l.x0).sort((a, b) => a - b), xc = xs.length ? xs[Math.floor(xs.length / 2)] : 0.3;
+    const linhas = ks.map((k) => ({ k, y0: L[k].y0, y1: L[k].y1, texto: L[k].texto, qtd: true, soQtd: true, doisVotos: true, qtdOcr: qtdDoTexto(L[k].texto) }));
+    for (const k of ks) estado.qtdVerif.add(prot.id + '|' + k + '|' + L[k].texto);
+    try {
+      const res = await pedirIA({ tipo: 'reforcar', blob: pg.jpeg, linhas, buracos: [], esperados: [], jaTem: [], codsLinhas: {}, vizinhos: {}, competidores: [], hm, xc, rotulo: `🤖 IA conferindo quantidades (folha ${n})` }, [],
+        (m) => { progresso(m.frac, m.rotulo); tituloProgresso(m.frac); });
+      if (!res.qtds?.length) continue;
+      const linhasTxt = prot.texto.split('\n');
+      const posTxt = (k) => { const alvo = L[k].texto.trim(); const m = L.slice(0, k).filter((l) => l.texto.trim() === alvo).length; let vista = -1; return linhasTxt.findIndex((x) => x.trim() === alvo && ++vista === m); };
+      for (const q of res.qtds) {
+        const k = posTxt(q.k); if (k < 0) continue;
+        const antes = qtdDoTexto(L[q.k].texto), code = codDe(L[q.k].texto) || (L[q.k].texto.match(/\b(\d{8})\b/) || [])[1];
+        linhasTxt[k] = linhasTxt[k].replace(/^(\D{0,2})\d{1,2}(?=\s)/, `$1${q.qtd}`);
+        L[q.k].texto = L[q.k].texto.replace(/^(\D{0,2})\d{1,2}(?=\s)/, `$1${q.qtd}`);
+        estado.qtdVerif.add(prot.id + '|' + q.k + '|' + L[q.k].texto);
+        estado.qtdIA.set(prot.id + '|' + code, antes); mudou++;
+      }
+      prot.texto = linhasTxt.join('\n');
+    } catch (e) { console.warn('IA quantidades', e); }
+  }
+  if (n) { progresso(null); tituloProgresso(null); }
+  return mudou > 0;
 }
 
 /** prefixos de 4 dígitos que 2 ou mais pedidos do mesmo lote têm ("família" do lote) */
@@ -2766,7 +2810,7 @@ $('#chkIA').addEventListener('change', async () => { store.set('usarIA', $('#chk
 (async () => { $('#chkIA').checked = await store.get('usarIA', true); await prepararIA(); try { if (proc.w) await configurarWorker(); } catch {} })();
 
 // para testes automatizados
-window.__conf = { estado, desenharRevisao: () => desenharRevisao(), carregarFechamentos, carregarProtocolo, conferir, mesclarFechamentos, lerProtocoloAtual, get verificarComIA() { return verificarComIA; }, get pedidosComIA() { return pedidosComIA; }, get localizarLaudo() { return localizarLaudo; }, get laudosGuardadosNoFechamento() { return laudosGuardadosNoFechamento; } };
+window.__conf = { estado, desenharRevisao: () => desenharRevisao(), qtdsComIA: () => qtdsComIA(), carregarFechamentos, carregarProtocolo, conferir, mesclarFechamentos, lerProtocoloAtual, get verificarComIA() { return verificarComIA; }, get pedidosComIA() { return pedidosComIA; }, get localizarLaudo() { return localizarLaudo; }, get laudosGuardadosNoFechamento() { return laudosGuardadosNoFechamento; } };
 
 // ---------- aviso de versão nova (atualização automática pelo GitHub) ----------
 // compara "1.37.1" com "1.35.0" número a número (1 = a é mais nova)

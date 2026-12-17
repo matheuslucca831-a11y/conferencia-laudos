@@ -378,8 +378,8 @@ self.onmessage = async (e) => {
       // quantidade não bate com a faturada. A IA lê o começo da linha; vale o número logo antes do código.
       const qtdDe = (t) => {
         const tt = String(t || '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
-        const r = /(\d{2})\s*[.,]\s*(\d{2})\s*[.,]\s*(\d{2})\s*[.,]\s*(\d{3})\s*-?\s*(\d)/.exec(tt);
-        if (!r) return null;
+        const r = /(\d{2})\s*[.,]\s*(\d{2})\s*[.,]\s*(\d{2})\s*[.,]\s*(\d{3})\s*-?\s*(\d)/.exec(tt) || /(?<=\s)\d{8}\b/.exec(tt);   // SIGTAP ou código de 8 dígitos
+        if (!r) { const g = /(?:^|\s)([1-9])(\d{8})\b/.exec(tt); return g ? +g[1] : null; }   // "140316874": qtd colada no código de 8 dígitos
         const antes = tt.slice(0, r.index).match(/(\d{1,2})\s*$/);
         return antes ? +antes[1].slice(-1) : null; // "1" colado: "102.02…" → antes = "1"
       };
@@ -390,7 +390,8 @@ self.onmessage = async (e) => {
           if (q >= 1 && q <= 9) votos.set(q, (votos.get(q) || 0) + 1);
         }
         const [q] = [...votos.entries()].sort((a, b) => b[1] - a[1])[0] || [];
-        if (q && q !== l.qtdOcr) qtds.push({ k: l.k, qtd: q });
+        // (doisVotos: releitura SEM o fechamento para comparar — só troca se a IA ler o mesmo número 2 vezes)
+        if (q && q !== l.qtdOcr && (!l.doisVotos || votos.get(q) >= 2)) qtds.push({ k: l.k, qtd: q });
       }
       for (const l of m.linhas) {
         if (l.soQtd) continue;
